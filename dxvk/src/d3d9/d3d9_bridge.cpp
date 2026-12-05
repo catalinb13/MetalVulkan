@@ -304,7 +304,7 @@ namespace dxvk {
 
     const void* srcMapPtr = static_cast<const uint8_t*>(SrcTex->GetData(SrcSubresource)) + SrcOffset;
     void* dstMapPtr = static_cast<uint8_t*>(DstTex->GetData(DstSubresource)) + DstOffset;
-    VkDeviceSize dirtySize = BlockCount.width * BlockCount.height * BlockCount.depth * FormatInfo->elementSize;
+    VkDeviceSize dirtySize = VkDeviceSize(BlockCount.width) * BlockCount.height * BlockCount.depth * FormatInfo->elementSize;
     D3D9BufferSlice slice = m_device->AllocStagingBuffer(dirtySize);
     util::packImageData(
       dstMapPtr, srcMapPtr, SrcPitch, 0, DstPitch, 0, VK_IMAGE_TYPE_2D, alignedExtent, 1, FormatInfo,

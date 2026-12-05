@@ -101,7 +101,7 @@ static const uint8_t *draw_args(struct gsctx *g, VkPipeline p, uint32_t table, i
     PFN_vkCmdDrawIndexedIndirectCount draw_indexed_count = (void *)vkGetDeviceProcAddr(g->c.device, "vkCmdDrawIndexedIndirectCount");
     uint32_t stride = indices ? sizeof(VkDrawIndexedIndirectCommand) : sizeof(VkDrawIndirectCommand);
     struct vkbuf ab = vkctx_buffer(&g->c, 256, VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT);
-    memcpy(ab.map, args, count * stride);
+    memcpy(ab.map, args, (size_t)count * stride);
     ((uint32_t *)ab.map)[60] = drawn;
     struct vkbuf ib = { 0 };
     if (indices)

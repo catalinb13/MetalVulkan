@@ -5406,14 +5406,14 @@ namespace dxvk {
       VkOffset3D srcOffsetBlockCount = util::computeBlockOffset(alignedSrcOffset, formatInfo->blockSize);
       VkExtent3D srcTexLevelExtentBlockCount = util::computeBlockCount(srcTexLevelExtent, formatInfo->blockSize);
       VkDeviceSize pitch = align(srcTexLevelExtentBlockCount.width * formatInfo->elementSize, 4);
-      VkDeviceSize copySrcOffset = srcOffsetBlockCount.z * srcTexLevelExtentBlockCount.height * pitch
+      VkDeviceSize copySrcOffset = VkDeviceSize(srcOffsetBlockCount.z) * srcTexLevelExtentBlockCount.height * pitch
           + srcOffsetBlockCount.y * pitch
           + srcOffsetBlockCount.x * formatInfo->elementSize;
 
       // Get the mapping pointer from MapTexture to map the texture and keep track of that
       // in case it is unmappable.
       const void* mapPtr = MapTexture(pSrcTexture, SrcSubresource);
-      VkDeviceSize dirtySize = extentBlockCount.width * extentBlockCount.height * extentBlockCount.depth * formatInfo->elementSize;
+      VkDeviceSize dirtySize = VkDeviceSize(extentBlockCount.width) * extentBlockCount.height * extentBlockCount.depth * formatInfo->elementSize;
       D3D9BufferSlice slice = AllocStagingBuffer(dirtySize);
       const void* srcData = reinterpret_cast<const uint8_t*>(mapPtr) + copySrcOffset;
       util::packImageData(

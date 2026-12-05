@@ -109,7 +109,7 @@ int main(int argc, char **argv)
     uint32_t widths[3] = { 8, 4, 1 };
     for (int k = 0; k < 3; k++)
     {
-        rb[k] = vkctx_buffer(&c, widths[k] * 2 * layer_counts[k] * 8, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+        rb[k] = vkctx_buffer(&c, (VkDeviceSize)widths[k] * 2 * layer_counts[k] * 8, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
         VkBufferImageCopy r = { 0, 0, 0, { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, layer_counts[k] }, { 0, 0, 0 }, { widths[k], 2, 1 } };
         vkCmdCopyImageToBuffer(cb, images[k], VK_IMAGE_LAYOUT_GENERAL, rb[k].buffer, 1, &r);
     }
