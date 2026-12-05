@@ -280,12 +280,12 @@ namespace dxvk::bit {
   bool bcmpeq(const T* a, const T* b) {
     static_assert(alignof(T) >= 16);
     #if defined(DXVK_ARCH_X86) && (defined(__GNUC__) || defined(__clang__) || defined(_MSC_VER))
-    // Byte pointers, so that the offsets below are in bytes: block i is 16 * i bytes in
+    // Byte pointers, so that the offsets below are in bytes: 16-byte block i starts 16 * i bytes in
     auto ai = reinterpret_cast<const char*>(a);
     auto bi = reinterpret_cast<const char*>(b);
 
     auto load = [] (const char* p, size_t block) {
-      return _mm_load_si128(reinterpret_cast<const __m128i*>(p + block * sizeof(__m128i)));
+      return _mm_load_si128(reinterpret_cast<const __m128i*>(p + 16 * block));
     };
 
     size_t i = 0;
