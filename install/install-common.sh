@@ -87,12 +87,20 @@ fi
 # The packages: beside this script (it ships in the lane's package), in --packages, or downloaded.
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
+untar_zst() {   # untar_zst <.tar.zst> <dir>
+    # macOS's tar has no zstd of its own: it runs zstd and stops reading at the archive's end, so zstd can fail
+    # writing the padding after it. Decompressing to a file first avoids that.
+    command -v zstd >/dev/null || die "zstd is needed to extract $(basename "$1"): brew install zstd"
+    zstd -dqf "$1" -o "$WORK/package.tar" || die "can't decompress $1"
+    tar -xf "$WORK/package.tar" -C "$2" || die "can't extract $1"
+    rm -f "$WORK/package.tar"
+}
 find_package() {   # find_package <dir> <subdir that marks it>: prints the package's root
     local dir="$1" mark="$2" f
     for f in "$dir"/*/"$mark" "$dir/$mark"; do [ -e "$f" ] && { dirname "$f"; return 0; }; done
     for f in "$dir"/*.tar.zst; do
         [ -e "$f" ] || continue
-        tar -xf "$f" -C "$WORK"
+        untar_zst "$f" "$WORK"
     done
     for f in "$WORK"/*/"$mark"; do [ -e "$f" ] && { dirname "$f"; return 0; }; done
     return 1
