@@ -1,0 +1,4 @@
+LIBRARY metalvulkan.dll
+EXPORTS
+    MetalVulkanStatus
+    MetalVulkanDriver

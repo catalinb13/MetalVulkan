@@ -8,7 +8,7 @@
 #
 #   --prefix DIR     the Wine prefix (default: $WINEPREFIX, else ~/.wine)
 #   --wine PATH      the wine binary that runs the prefix (default: $WINE, else wine on the PATH)
-#   --release TAG    the release to download (default: the latest), from github.com/metalsharp/VKD3D-Proton-MacOS
+#   --release TAG    the release to download (default: the latest), from github.com/metalsharp/MetalVulkan
 #   --packages DIR   use packages already downloaded there (.tar.zst or extracted) instead of downloading
 #   --uninstall      put back the DLLs the install replaced and remove its overrides and files
 #
@@ -17,7 +17,7 @@
 # wraps instead: MetalSharp-Wine.app/Contents/MacOS/wine.
 set -euo pipefail
 
-REPO="metalsharp/VKD3D-Proton-MacOS"
+REPO="metalsharp/MetalVulkan"
 case "$LANE" in
     x86_64) DLL_DIR=x86_64-windows; MACHINE="x86-64"; DLLS=(d3d12 d3d12core dxgi d3d11 d3d10core) ;;
     arm64)  DLL_DIR=aarch64-windows; MACHINE="Aarch64"; DLLS=(d3d12 d3d12core dxgi d3d11 d3d10core nvngx nvapi64) ;;

@@ -9,6 +9,13 @@
 
 namespace dxvk::vk {
 
+#ifdef _WIN32
+  // MetalVulkan's Wine module (metalvulkan.dll and metalvulkan.so, shim/), where installed: it points Wines other
+  // than MetalSharp's at MetalVulkan's MoltenVK, which only works before the process first opens Vulkan. So it is
+  // loaded as each DLL starts. VKD3D-Proton's d3d12core.dll imports this DXGI, so Direct3D 12 is covered too.
+  static const HMODULE g_metalVulkanModule = LoadLibraryA("metalvulkan.dll");
+#endif
+
   static std::pair<HMODULE, PFN_vkGetInstanceProcAddr> loadVulkanLibrary() {
     static const std::array dllNames = {
 #ifdef _WIN32
