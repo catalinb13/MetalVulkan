@@ -256,8 +256,16 @@ if [ -z "$PACKAGES" ]; then
     done
 fi
 [ -d "$PACKAGES" ] || die "no such directory: $PACKAGES"
+untar_zst() {   # untar_zst <.tar.zst> <dir>
+    # macOS's tar has no zstd of its own: it runs zstd and stops reading at the archive's end, so zstd can fail
+    # writing the padding after it. Decompressing to a file first avoids that.
+    command -v zstd >/dev/null || die "zstd is needed to extract $(basename "$1"): brew install zstd"
+    zstd -dqf "$1" -o "$WORK/package.tar" || die "can't decompress $1"
+    tar -xf "$WORK/package.tar" -C "$2" || die "can't extract $1"
+    rm -f "$WORK/package.tar"
+}
 mkdir -p "$WORK/unpacked"
-for f in "$PACKAGES"/*.tar.zst; do [ -e "$f" ] && tar -xf "$f" -C "$WORK/unpacked"; done
+for f in "$PACKAGES"/*.tar.zst; do [ ! -e "$f" ] || untar_zst "$f" "$WORK/unpacked"; done
 pkg() {   # pkg <name glob> <file in it>: the package directory, extracted or from its .tar.zst
     local d
     for d in "$PACKAGES"/$1 "$WORK/unpacked"/$1; do [ -e "$d/$2" ] && { echo "$d"; return 0; }; done
