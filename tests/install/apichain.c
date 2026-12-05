@@ -149,7 +149,7 @@ static void test_d3d12(void)
 
     if (!create) { result("d3d12", FALSE, "no d3d12.dll"); return; }
     hr = create(NULL, D3D_FEATURE_LEVEL_11_0, &IID_ID3D12Device, (void **)&device);
-    if (FAILED(hr)) { result("d3d12", FALSE, "D3D12CreateDevice 0x%08lx", hr); show_dll("d3d12.dll"); return; }
+    if (FAILED(hr)) { result("d3d12", FALSE, "D3D12CreateDevice 0x%08lx", (unsigned long)hr); show_dll("d3d12.dll"); return; }
     ID3D12Device_CheckFeatureSupport(device, D3D12_FEATURE_FEATURE_LEVELS, &query, sizeof(query));
     ID3D12Device_CheckFeatureSupport(device, (D3D12_FEATURE)7 /* SHADER_MODEL */, &sm, sizeof(sm));
     hr = ID3D12Device_CheckFeatureSupport(device, (D3D12_FEATURE)27 /* OPTIONS5 */, &o5, sizeof(o5));
@@ -171,7 +171,7 @@ static void test_d3d11(void)
     };
     HRESULT hr = D3D11CreateDevice(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, 0, levels, 4, D3D11_SDK_VERSION,
                                    &device, &fl, NULL);
-    result("d3d11", SUCCEEDED(hr) && fl >= D3D_FEATURE_LEVEL_11_0, "hr 0x%08lx, FL %s", hr, fl_name(fl));
+    result("d3d11", SUCCEEDED(hr) && fl >= D3D_FEATURE_LEVEL_11_0, "hr 0x%08lx, FL %s", (unsigned long)hr, fl_name(fl));
     show_dll("d3d11.dll");
     if (device) ID3D11Device_Release(device);
 }
@@ -185,7 +185,7 @@ static void test_d3d10(void)
     ID3D10Device1 *device = NULL;
     HRESULT hr = create ? create(NULL, D3D10_DRIVER_TYPE_HARDWARE, NULL, 0, D3D10_FEATURE_LEVEL_10_1,
                                  D3D10_1_SDK_VERSION, &device) : E_NOINTERFACE;
-    result("d3d10", SUCCEEDED(hr), "hr 0x%08lx, FL 10_1", hr);
+    result("d3d10", SUCCEEDED(hr), "hr 0x%08lx, FL 10_1", (unsigned long)hr);
     show_dll("d3d10_1.dll");
     show_dll("d3d10core.dll");
     if (device) ID3D10Device1_Release(device);
@@ -215,7 +215,7 @@ static void test_d3d9(void)
     if (!d3d) { result("d3d9", FALSE, "Direct3DCreate9"); show_dll("d3d9.dll"); return; }
     IDirect3D9_GetAdapterIdentifier(d3d, 0, 0, &id);
     hr = IDirect3D9_CreateDevice(d3d, 0, D3DDEVTYPE_HAL, window, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &device);
-    result("d3d9", SUCCEEDED(hr), "hr 0x%08lx, adapter \"%s\"", hr, id.Description);
+    result("d3d9", SUCCEEDED(hr), "hr 0x%08lx, adapter \"%s\"", (unsigned long)hr, id.Description);
     show_dll("d3d9.dll");
     if (device) IDirect3DDevice9_Release(device);
     IDirect3D9_Release(d3d);

@@ -402,7 +402,7 @@ namespace dxvk {
     const VkExtent3D blockCount = util::computeBlockCount(
       mipExtent, blockSize);
 
-    return std::min(GetPlaneCount(), 2u)
+    return VkDeviceSize(std::min(GetPlaneCount(), 2u))
          * align(elementSize * blockCount.width, 4)
          * blockCount.height
          * blockCount.depth;

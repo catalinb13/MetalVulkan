@@ -28,7 +28,7 @@ void test_ddraw(void)
     if (FAILED(hr = IDirectDraw7_CreateSurface(dd, &desc, &rt, NULL))) goto fail;
     if (FAILED(hr = IDirect3D7_CreateDevice(d3d, &IID_IDirect3DHALDevice, rt, &device))) goto fail;
 fail:
-    result("ddraw", SUCCEEDED(hr), "D3D7 HAL device hr 0x%08lx", hr);
+    result("ddraw", SUCCEEDED(hr), "D3D7 HAL device hr 0x%08lx", (unsigned long)hr);
     show_dll("ddraw.dll");
     show_dll("ddraw_.dll");
     show_dll("d3d9.dll");

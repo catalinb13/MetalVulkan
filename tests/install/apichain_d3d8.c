@@ -20,7 +20,7 @@ void test_d3d8(void)
     pp.BackBufferFormat = D3DFMT_UNKNOWN;
     pp.hDeviceWindow = window;
     hr = IDirect3D8_CreateDevice(d3d, 0, D3DDEVTYPE_HAL, window, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &device);
-    result("d3d8", SUCCEEDED(hr), "hr 0x%08lx", hr);
+    result("d3d8", SUCCEEDED(hr), "hr 0x%08lx", (unsigned long)hr);
     show_dll("d3d8.dll");
     show_dll("d3d9.dll");
     if (device) IDirect3DDevice8_Release(device);
