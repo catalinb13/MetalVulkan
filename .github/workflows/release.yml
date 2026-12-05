@@ -8,6 +8,8 @@ name: Release
 #              MetalSharp Wine's VKD3D-Proton lane runs them
 #   dxvk       DXVK (dxvk/): ddraw (d7vk), d3d8, d3d9, d3d10core, d3d11 and dxgi for x86_64, i386 and ARM64X
 #   moltenvk   the universal libMoltenVK.dylib and its ICD file, with Apple's Metal Shader Converter library
+#   wine       MetalVulkan's Wine module (shim/: metalvulkan.dll and metalvulkan.so) and install-metalvulkan.sh, which
+#              install MetalVulkan into Wines other than MetalSharp's: CrossOver, Gcenx's, Sikarugir, Whisky
 # A pushed tag vX.Y publishes them as one release, vX.Y, with each part a package of its own.
 # main and pull requests that change the build only build them (the archives are the run's artifacts).
 
@@ -22,6 +24,8 @@ on:
       - 'scripts/**'
       - 'patches/**'
       - 'dxvk/**'
+      - 'shim/**'
+      - 'install/**'
       - '.gitmodules'
   workflow_dispatch:
 
@@ -300,10 +304,59 @@ jobs:
           path: dist/*.tar.zst
           if-no-files-found: error
 
+  wine-module:
+    name: Wine module
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          brew install zstd
+          curl -fsSL -o "$RUNNER_TEMP/llvm-mingw.tar.xz" \
+            "https://github.com/mstorsjo/llvm-mingw/releases/download/$LLVM_MINGW_VERSION/llvm-mingw-$LLVM_MINGW_VERSION-ucrt-macos-universal.tar.xz"
+          tar -xf "$RUNNER_TEMP/llvm-mingw.tar.xz" -C "$RUNNER_TEMP"
+          echo "LLVM_MINGW=$RUNNER_TEMP/llvm-mingw-$LLVM_MINGW_VERSION-ucrt-macos-universal" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: bash scripts/build-shim.sh
+
+      - name: Check
+        run: |
+          set -euo pipefail
+          M=artifacts/build/metalvulkan-shim
+          file $M/x86_64-windows/metalvulkan.dll | grep -q 'x86-64'
+          file $M/i386-windows/metalvulkan.dll | grep -q '80386'
+          file $M/aarch64-windows/metalvulkan.dll | grep -qi 'aarch64\|arm64'
+          for dll in $M/*-windows/metalvulkan.dll; do
+            [ "$(dd if="$dll" bs=1 skip=64 count=16 2>/dev/null)" = "Wine builtin DLL" ] || { echo "$dll has no builtin marker" >&2; exit 1; }
+          done
+          for so in $M/x86_64-unix/metalvulkan.so $M/aarch64-unix/metalvulkan.so; do
+            nm -gU "$so" | grep -q '___wine_unix_call_funcs' && nm -gU "$so" | grep -q '___wine_unix_call_wow64_funcs'
+          done
+          lipo -archs $M/x86_64-unix/metalvulkan.so | grep -qx x86_64
+          lipo -archs $M/aarch64-unix/metalvulkan.so | grep -qx arm64
+          bash -n install/install-metalvulkan.sh
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME}"
+          [ "$GITHUB_REF_TYPE" = tag ] || VERSION="$(git rev-parse --short HEAD)"
+          bash scripts/package-wine-module.sh "$VERSION" dist
+          rm -rf "dist/metalvulkan-wine-$VERSION"
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: metalvulkan-wine
+          path: dist/*.tar.zst
+          if-no-files-found: error
+
   release:
     name: Releases
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [dlls, dxvk, moltenvk]
+    needs: [dlls, dxvk, moltenvk, wine-module]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -325,6 +378,8 @@ jobs:
           - **vkd3d-proton-$TAG-arm64**: for an arm64 Wine that runs x86_64 programs with FEX (MetalSharp Wine): VKD3D-Proton's \`d3d12.dll\` and \`d3d12core.dll\` as ARM64X (\`aarch64-windows\`, loaded by x86_64 programs as ARM64EC), with DXVK's \`dxgi.dll\`, \`d3d11.dll\` and \`d3d10core.dll\`, ARM64X too (\`x86_64-windows\`), and the lane's own NGX core and NVAPI (\`nvngx.dll\`, \`nvapi64.dll\`, ARM64X), which run DLSS Super Resolution and Ray Reconstruction on MetalFX.
           - **dxvk-$TAG-x86_64**, **dxvk-$TAG-i386**, **dxvk-$TAG-arm64x**: DXVK (\`dxvk/\`, DXVK 3.1 on MoltenVK): \`ddraw.dll\` (d7vk: Direct3D 7, 6, 5 and 3), \`d3d8.dll\`, \`d3d9.dll\`, \`d3d10core.dll\`, \`d3d11.dll\` and \`dxgi.dll\` for x86_64 programs, 32-bit programs, and as ARM64X for an arm64 Wine with FEX (MetalSharp Wine, \`x86_64-windows\`). With the VKD3D-Proton packages, Direct3D 12 to 3 on one DXVK.
           - **moltenvk-$TAG-universal**: the universal (arm64 + x86_64), ad-hoc signed \`libMoltenVK.dylib\` and \`MoltenVK_icd.json\` both lanes run on, with Apple's Metal Shader Converter library (\`libmetalirconverter.dylib\`, unmodified, Apple-signed), which MoltenVK uses to convert DXIL compute, vertex, mesh, amplification and pixel shaders for VKD3D-Proton (\`METALSHARP_MSC=0\` turns it off), and DirectXShaderCompiler's DXBC to DXIL converter (\`libdxbcconverter.dylib\`, NCSA), which hands it DXBC shaders too (\`METALSHARP_MSC_DXBC=0\` keeps them on SPIR-V). It runs MetalFX's scalers for VKD3D-Proton's and DXVK's DLSS and swap chain upscaling (\`mvk_metalfx.h\`).
+          - **metalvulkan-wine-$TAG**: MetalVulkan for Wines other than MetalSharp's (CrossOver, CrossOver 27 Preview's arm64 bottles, Gcenx's Wine, Sikarugir, Whisky): \`install-metalvulkan.sh\`, which installs Direct3D 12 to 3 into a prefix or a CrossOver bottle from this release's x86_64 (or, in an arm64 bottle, arm64 and arm64x), i386 and MoltenVK packages, and MetalVulkan's Wine module (\`metalvulkan.dll\`, a Wine builtin, with \`metalvulkan.so\`), which DXVK loads before Vulkan starts to point the Wine's Vulkan at MetalVulkan's MoltenVK with ray tracing on (feature level 12_2), with no launcher or environment. Extract the five packages side by side and run \`metalvulkan-wine-$TAG/install-metalvulkan.sh --bottle NAME\` (CrossOver) or \`--wine /path/to/Wine.app --prefix DIR\`.
           EOF
           gh release create "$TAG" dist/x86_64/*.tar.zst dist/arm64/*.tar.zst dist/dxvk-*/*.tar.zst dist/moltenvk/*.tar.zst \
+            dist/metalvulkan-wine/*.tar.zst \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "MetalVulkan $TAG" --notes-file notes.md

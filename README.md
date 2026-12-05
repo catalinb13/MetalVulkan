@@ -69,7 +69,25 @@ vulkaninfo --summary
 
 It is a portability driver, so applications enable `VK_KHR_portability_enumeration` to see it, as with any MoltenVK.
 
-### Direct3D in a Wine prefix
+### Direct3D in CrossOver (and CrossOver 27 Preview), Gcenx's Wine, Sikarugir or Whisky
+
+MetalSharp Wine has MetalVulkan built in. For any other Wine, download the `vkd3d-proton-<tag>-x86_64`,
+`dxvk-<tag>-x86_64`, `dxvk-<tag>-i386`, `moltenvk-<tag>-universal` and `metalvulkan-wine-<tag>` packages from the
+latest release, extract them side by side, and run the installer on a CrossOver bottle or a Wine prefix. For an arm64
+bottle of CrossOver 27 Preview, use `vkd3d-proton-<tag>-arm64` and `dxvk-<tag>-arm64x` instead of the two x86_64
+packages:
+
+```bash
+./metalvulkan-wine-<tag>/install-metalvulkan.sh --bottle "My Bottle"
+./metalvulkan-wine-<tag>/install-metalvulkan.sh --wine "/Applications/Wine Devel.app" --prefix ~/my-prefix
+```
+
+Then start programs as usual, with no launcher or environment variables. Direct3D 12 runs at feature level 12_2, and
+everything down to DirectDraw runs on MetalVulkan, 64- and 32-bit. A small Wine module, `metalvulkan.dll` and
+`metalvulkan.so`, points the Wine's Vulkan at MetalVulkan's MoltenVK, so Wine itself doesn't need changing.
+[docs/install.md](docs/install.md) explains how, and lists the settings.
+
+### Direct3D in a Wine prefix, with a launcher
 
 Download a VKD3D-Proton package and the MoltenVK package from the latest release, extract them side by side, and run
 the installer on your Wine prefix:
@@ -105,9 +123,10 @@ and `d3d12core.dll` from different builds.
 Makefile        build, probe, package and documentation targets
 dxvk/           DXVK 3.1 on MoltenVK, with d7vk's ddraw (formerly metalsharp/DXVK-MacOS)
 docs/           guides, and dated evidence
-install/        installers for x86_64 and arm64 Wine prefixes
+install/        installers: any Wine or CrossOver bottle (install-metalvulkan.sh), and x86_64 and arm64 prefixes
 patches/        this project's changes to VKD3D-Proton, dxil-spirv, MoltenVK, SPIRV-Cross and DXC
 scripts/        build, probe and packaging tools
+shim/           MetalVulkan's Wine module (metalvulkan.dll/.so), which points other Wines at its MoltenVK
 sources/        source clones (ignored)
 toolchain/      llvm-mingw and other local tools (ignored)
 artifacts/      builds, staging and evidence
