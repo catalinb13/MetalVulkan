@@ -2,6 +2,7 @@
 # Build and run the native MoltenVK GPU tests against a MoltenVK build (needs a Mac with an Apple GPU).
 #   tests/vk/run.sh [out-dir]        MVK=<dir with libMoltenVK.dylib> (default artifacts/mvk-new)
 # A test passes when it exits 0; each one's last line is printed. Exits 1 if any fails.
+# VK_TEST_SKIP="name ..." skips tests by name (for GPUs that lack what they test).
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WS="$(cd "$HERE/../.." && pwd)"
@@ -11,6 +12,7 @@ log="$("$HERE/build.sh" "$OUT" 2>&1)" || { printf '%s\n' "$log"; exit 1; }
 failed=0
 for src in "$HERE"/*.c; do
     name="$(basename "$src" .c)"
+    case " ${VK_TEST_SKIP:-} " in *" $name "*) printf '%-14s skip\n' "$name"; continue ;; esac
     # Compute tests take their shader; the others find theirs in the folder.
     arg="$OUT"
     [ -f "$OUT/${name}_comp.spv" ] && arg="$OUT/${name}_comp.spv"
