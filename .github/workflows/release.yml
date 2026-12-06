@@ -306,7 +306,7 @@ jobs:
           if-no-files-found: error
 
   gpu-tests:
-    name: MoltenVK GPU tests
+    name: MoltenVK GPU tests (virtual GPU)
     needs: moltenvk
     runs-on: macos-26
     steps:
@@ -331,6 +331,9 @@ jobs:
           tar -C "$RUNNER_TEMP" -xf "$RUNNER_TEMP/mvk.tar"
           export MVK="$(echo "$RUNNER_TEMP"/moltenvk-*-universal)"
           export VK_HEADERS="$(brew --prefix vulkan-headers)/include"
+          # GitHub's macOS runners have Apple's paravirtual GPU, which lacks most of what the other tests check
+          # (their devices fail to create, or Metal throws): those need a Mac's own GPU (make vk-test).
+          export VK_TEST_ONLY="descpool fl122caps fp16denorm robust smcaps subgroup64"
           bash tests/vk/run.sh "$RUNNER_TEMP/vk-tests"
 
   wine-module:
