@@ -38,6 +38,16 @@ pipeline waits if it isn't done.
 | `MVK_CONFIG_SHOULD_MAXIMIZE_CONCURRENT_COMPILATION=0` | Don't have Metal compile with as many threads as the machine has (the default). |
 | `MVK_CONFIG_PIPELINE_COMPILE_WAIT_LIMIT=s` | How long a draw or dispatch waits for its pipeline's compile before it is skipped (default 30 s; `0` waits for ever). Waits are logged at 2 and 10 s and counted, with a summary at exit. |
 
+DXVK builds each pipeline at its first draw or dispatch, as MoltenVK has no graphics pipeline libraries. It records
+those pipelines (their shaders' names and their state) in `<exe>.dxvk.replay`, beside its shader cache, and on later
+launches builds each on a background thread once the game has created its shaders, so the draw finds it built.
+While one builds, it is listed in `<exe>.dxvk.replay-inflight`; a launch that finds that file left behind leaves out
+the pipelines it lists. DXVK's log ends with how many pipelines replay built and how many were still built at a draw.
+
+| Variable | Effect |
+| --- | --- |
+| `DXVK_PIPELINE_REPLAY=0` | No pipeline replay (also `dxvk.pipelineReplay = False` in `dxvk.conf`). `DXVK_SHADER_CACHE=0` turns it off too. |
+
 ## Caches and recovery
 
 MoltenVK keeps each game's pipeline cache (`<app>-<key>.mvkpc`), Metal binary archive and converted shaders

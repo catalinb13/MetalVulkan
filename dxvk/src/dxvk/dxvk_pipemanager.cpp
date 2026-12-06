@@ -45,6 +45,20 @@ namespace dxvk {
   }
 
 
+  void DxvkPipelineWorkers::compileReplayEntry(
+          DxvkPipelineReplay*             replay,
+          uint32_t                        index,
+          DxvkPipelinePriority            priority) {
+    std::unique_lock lock(m_lock);
+    this->startWorkers();
+
+    m_tasksTotal += 1;
+
+    m_buckets[uint32_t(priority)].queue.emplace(replay, index);
+    notifyWorkers(priority);
+  }
+
+
   void DxvkPipelineWorkers::stopWorkers() {
     { std::unique_lock lock(m_lock);
 
@@ -166,6 +180,8 @@ namespace dxvk {
       } else if (entry.graphicsPipeline) {
         entry.graphicsPipeline->compilePipeline(entry.graphicsState);
         entry.graphicsPipeline->releasePipeline();
+      } else if (entry.replay) {
+        entry.replay->compileEntry(entry.replayIndex);
       }
 
       m_tasksCompleted += 1;
@@ -176,6 +192,7 @@ namespace dxvk {
   DxvkPipelineManager::DxvkPipelineManager(
           DxvkDevice*         device)
   : m_device    (device),
+    m_replay    (device, this, &m_workers),
     m_workers   (device) {
     Logger::info(str::format("Graphics pipeline libraries ",
       (m_device->canUseGraphicsPipelineLibrary() ? "supported" : "not supported")));
@@ -306,6 +323,9 @@ namespace dxvk {
 
     auto library = createShaderPipelineLibrary(key);
     m_workers.compilePipelineLibrary(library, DxvkPipelinePriority::Normal);
+
+    // Builds the recorded pipelines whose shaders all exist now
+    m_replay.registerShader(shader);
   }
 
 

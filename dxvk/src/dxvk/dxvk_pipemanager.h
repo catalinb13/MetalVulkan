@@ -7,6 +7,7 @@
 
 #include "dxvk_compute.h"
 #include "dxvk_graphics.h"
+#include "dxvk_pipeline_replay.h"
 
 namespace dxvk {
 
@@ -100,6 +101,18 @@ namespace dxvk {
             DxvkPipelinePriority            priority);
 
     /**
+     * \brief Builds a pipeline recorded by pipeline replay
+     *
+     * \param [in] replay Pipeline replay
+     * \param [in] index Recorded pipeline
+     * \param [in] priority Pipeline priority
+     */
+    void compileReplayEntry(
+            DxvkPipelineReplay*             replay,
+            uint32_t                        index,
+            DxvkPipelinePriority            priority);
+
+    /**
      * \brief Stops all worker threads
      *
      * Stops threads and waits for their current work
@@ -119,9 +132,14 @@ namespace dxvk {
       PipelineEntry(DxvkGraphicsPipeline* p, const DxvkGraphicsPipelineStateInfo& s)
       : pipelineLibrary(nullptr), graphicsPipeline(p), graphicsState(s) { }
 
+      PipelineEntry(DxvkPipelineReplay* r, uint32_t i)
+      : pipelineLibrary(nullptr), graphicsPipeline(nullptr), replay(r), replayIndex(i) { }
+
       DxvkShaderPipelineLibrary*    pipelineLibrary;
       DxvkGraphicsPipeline*         graphicsPipeline;
       DxvkGraphicsPipelineStateInfo graphicsState;
+      DxvkPipelineReplay*           replay = nullptr;
+      uint32_t                      replayIndex = 0u;
     };
 
     struct PipelineBucket {
@@ -162,6 +180,7 @@ namespace dxvk {
   class DxvkPipelineManager {
     friend class DxvkComputePipeline;
     friend class DxvkGraphicsPipeline;
+    friend class DxvkPipelineReplay;
     friend class DxvkShaderPipelineLibrary;
   public:
     
@@ -288,10 +307,19 @@ namespace dxvk {
      * \brief Stops async compiler threads
      */
     void stopWorkerThreads();
+
+    /**
+     * \brief Pipeline replay
+     */
+    DxvkPipelineReplay& replay() {
+      return m_replay;
+    }
     
   private:
     
     DxvkDevice*               m_device;
+    // Declared before the workers, so that it outlives them: their threads run replay jobs
+    DxvkPipelineReplay        m_replay;
     DxvkPipelineWorkers       m_workers;
     DxvkPipelineStats         m_stats;
 

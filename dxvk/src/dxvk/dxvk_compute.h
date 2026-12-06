@@ -123,6 +123,7 @@ namespace dxvk {
   private:
     
     DxvkDevice*                 m_device = nullptr;
+    DxvkPipelineManager*        m_manager = nullptr;
     DxvkPipelineStats*          m_stats = nullptr;
 
     DxvkShaderPipelineLibrary*  m_library = nullptr;
