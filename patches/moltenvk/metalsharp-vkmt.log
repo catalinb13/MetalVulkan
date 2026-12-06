@@ -1,3 +1,4 @@
+c8f3415d MoltenVK: a helper draw's buffer at a descriptor set's index has the set bound again
 b9ddf725 MoltenVK: MetalFX temporal scales take a reactive mask, jittered motion vectors and regions inside their images
 9623094d MoltenVK: command buffers encode at submission again unless prefill is configured
 1fdcc1e9 MoltenVK: prefilled command buffers hold at most half the queue's Metal command buffers; trace setting from a file
