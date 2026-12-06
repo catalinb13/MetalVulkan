@@ -103,6 +103,11 @@ These stay on SPIR-V: geometry shaders, tessellation with a geometry shader, str
 conservative rasterization, the depth bounds test, view instancing, ray queries, 64-bit atomics, barycentrics,
 residency feedback, min/max sampler filtering, and three-component 32-bit typed buffers.
 
+VKD3D-Proton decides whether a DXIL compute shader goes to the converter from a scan of its DXIL, without compiling it
+to SPIR-V. It compiles the SPIR-V only for a shader the converter turns down, or when a converted pipeline needs its
+SPIR-V pipeline (ExecuteIndirect, or a view or sampler the converter would read wrongly). Graphics shaders still compile
+to SPIR-V first.
+
 Converted shaders are kept on disk beside MoltenVK's pipeline cache (`<app>.msc/`, one file each), so a relaunch
 converts none of them again, even after a macOS update. The converter targets the GPU's Apple family and the running
 macOS.
@@ -112,6 +117,7 @@ macOS.
 | `METALSHARP_MSC=0` | Keep every pipeline on SPIR-V. |
 | `METALSHARP_MSC=compute` | Convert compute pipelines only; graphics ones stay on SPIR-V. |
 | `METALSHARP_MSC_DXBC=0` | Keep DXBC (SM 4.x and 5.x) shaders on SPIR-V. |
+| `METALSHARP_MSC_SCAN=0` | Compile DXIL compute shaders to SPIR-V before deciding, as graphics shaders are. `check` compiles them too and logs any flag the scan missed (`MSC scan check`). |
 | `VKD3D_MSC_TESSELLATION=0` | Keep tessellation pipelines on SPIR-V. |
 | `MVK_CONFIG_MSC_DISK_CACHE=0` | No disk cache of converted shaders. |
 | `MVK_CONFIG_MSC_TARGET_DEVICE=0` | Target the converter's oldest devices and macOS instead of the running ones. |

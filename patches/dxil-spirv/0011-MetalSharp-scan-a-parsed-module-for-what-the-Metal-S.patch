@@ -1,0 +1,364 @@
+From 84476df072f9993b9528c4e22ae23df158e3f301 Mon Sep 17 00:00:00 2001
+From: Avery Felts <averyfelts@aol.com>
+Date: Sat, 5 Dec 2026 21:04:02 -0700
+Subject: [PATCH] MetalSharp: scan a parsed module for what the Metal Shader
+ Converter bridge decides by
+
+dxil_spv_parsed_blob_scan_metalsharp() reports, without converting the module, the
+typed buffer SRVs, gradient and explicit LOD samples, 64-bit atomics, residency
+status reads, ray queries and UAVs that VKD3D-Proton otherwise learns from the
+conversion. It reads every function and resource, so a flag may be set that the
+conversion wouldn't report, never the other way round.
+---
+ dxil_spirv_c.cpp | 286 +++++++++++++++++++++++++++++++++++++++++++++++
+ dxil_spirv_c.h   |  30 +++++
+ 2 files changed, 316 insertions(+)
+
+diff --git a/dxil_spirv_c.cpp b/dxil_spirv_c.cpp
+index 3b0fd57a..16d6a1f2 100644
+--- a/dxil_spirv_c.cpp
++++ b/dxil_spirv_c.cpp
+@@ -31,6 +31,10 @@
+ #include "llvm_bitcode_parser.hpp"
+ #include "logging.hpp"
+ #include "spirv_module.hpp"
++#include "opcodes/opcodes.hpp"
++#ifdef HAVE_LLVMBC
++#include "function.hpp"
++#endif
+ #include <string.h>
+ #include <new>
+ 
+@@ -1776,6 +1780,288 @@ dxil_spv_result dxil_spv_converter_samples_with_explicit_lod(
+ 	return DXIL_SPV_SUCCESS;
+ }
+ 
++#ifdef HAVE_LLVMBC
++static bool metalsharp_scan_constant(const llvm::MDNode *node, unsigned index, uint64_t *value)
++{
++	if (index >= node->getNumOperands())
++		return false;
++	auto *constant = llvm::dyn_cast<llvm::ConstantAsMetadata>(node->getOperand(index));
++	if (!constant || !constant->getValue())
++		return false;
++	*value = constant->getValue()->getUniqueInteger().getZExtValue();
++	return true;
++}
++
++static bool metalsharp_scan_component_is_32bit(DXIL::ComponentType type)
++{
++	return type == DXIL::ComponentType::I32 || type == DXIL::ComponentType::U32 ||
++	       type == DXIL::ComponentType::F32 || type == DXIL::ComponentType::SNormF32 ||
++	       type == DXIL::ComponentType::UNormF32;
++}
++
++static bool metalsharp_scan_component_is_64bit_int(DXIL::ComponentType type)
++{
++	return type == DXIL::ComponentType::I64 || type == DXIL::ComponentType::U64;
++}
++
++static bool metalsharp_scan_kind_is_feedback(DXIL::ResourceKind kind)
++{
++	return kind == DXIL::ResourceKind::FeedbackTexture2D || kind == DXIL::ResourceKind::FeedbackTexture2DArray;
++}
++
++// A typed buffer SRV of a component type and count, as Converter::Impl::note_typed_srv_components takes them.
++static void metalsharp_scan_typed_srv(DXIL::ComponentType type, unsigned count, unsigned &flags)
++{
++	if (!metalsharp_scan_component_is_32bit(type))
++		return;
++	flags |= DXIL_SPV_METALSHARP_SCAN_32BIT_TYPED_SRV_BIT;
++	if (count == 3)
++		flags |= DXIL_SPV_METALSHARP_SCAN_THREE_COMPONENT_TYPED_SRV_BIT;
++}
++
++// The vector size of a dx.resources SRV's variable type, as Converter::Impl::emit_srvs finds it.
++static unsigned metalsharp_scan_srv_variable_count(const llvm::MDNode *srv)
++{
++	if (srv->getNumOperands() < 2)
++		return 1;
++	auto *variable = llvm::dyn_cast<llvm::ConstantAsMetadata>(srv->getOperand(1));
++	if (!variable || !variable->getValue())
++		return 1;
++	const llvm::Type *type = variable->getValue()->getType();
++	if (type->getTypeID() == llvm::Type::TypeID::PointerTyID)
++		type = type->getPointerElementType();
++	while (type->getTypeID() == llvm::Type::TypeID::ArrayTyID)
++		type = type->getArrayElementType();
++	if (type->getTypeID() == llvm::Type::TypeID::StructTyID && type->getStructNumElements() >= 1)
++		type = type->getStructElementType(0);
++	if (type->getTypeID() == llvm::Type::TypeID::VectorTyID)
++		return type->getVectorNumElements();
++	return 1;
++}
++
++static void metalsharp_scan_resources(const llvm::Module &module, unsigned &flags)
++{
++	auto *resource_meta = module.getNamedMetadata("dx.resources");
++	if (!resource_meta || resource_meta->getNumOperands() == 0)
++		return;
++	auto *metas = resource_meta->getOperand(0);
++	if (!metas)
++		return;
++
++	for (unsigned list = 0; list < 2 && list < metas->getNumOperands(); list++)
++	{
++		auto *resources = llvm::dyn_cast<llvm::MDNode>(metas->getOperand(list));
++		if (!resources)
++			continue;
++
++		bool uav = list == 1;
++		if (uav && resources->getNumOperands())
++			flags |= DXIL_SPV_METALSHARP_SCAN_UAV_BIT;
++
++		for (unsigned i = 0; i < resources->getNumOperands(); i++)
++		{
++			auto *resource = llvm::dyn_cast<llvm::MDNode>(resources->getOperand(i));
++			if (!resource)
++				continue;
++
++			uint64_t kind_value = 0;
++			if (!metalsharp_scan_constant(resource, 6, &kind_value))
++				continue;
++			auto kind = DXIL::ResourceKind(kind_value);
++			if (metalsharp_scan_kind_is_feedback(kind))
++				flags |= DXIL_SPV_METALSHARP_SCAN_INT64_ATOMICS_BIT;
++
++			unsigned tags_index = uav ? 10 : 8;
++			const llvm::MDNode *tags = nullptr;
++			if (resource->getNumOperands() > tags_index && resource->getOperand(tags_index))
++				tags = llvm::dyn_cast<llvm::MDNode>(resource->getOperand(tags_index));
++
++			// Typed resources tag their element type (tag 0); emit_srvs reads it only as the first tag, and takes
++			// U32 without it.
++			auto component = DXIL::ComponentType::U32;
++			if (tags)
++			{
++				for (unsigned t = 0; t + 1 < tags->getNumOperands(); t += 2)
++				{
++					uint64_t tag = 0, value = 0;
++					if (!metalsharp_scan_constant(tags, t, &tag) || tag != 0 ||
++					    !metalsharp_scan_constant(tags, t + 1, &value))
++						continue;
++					if (metalsharp_scan_component_is_64bit_int(DXIL::ComponentType(value)))
++						flags |= DXIL_SPV_METALSHARP_SCAN_INT64_ATOMICS_BIT;
++					if (t == 0)
++						component = DXIL::ComponentType(value);
++				}
++			}
++
++			if (!uav && kind == DXIL::ResourceKind::TypedBuffer)
++				metalsharp_scan_typed_srv(component, metalsharp_scan_srv_variable_count(resource), flags);
++		}
++	}
++}
++
++// Resource properties of SM 6.6 handles: dword 0 is the kind (bits 0-7) and the UAV bit (12), dword 1 the
++// component type (bits 0-7) and count (8-15) of typed resources.
++static void metalsharp_scan_handle_properties(const llvm::CallInst *call, bool annotate, unsigned &flags)
++{
++	if (call->getNumOperands() < 3)
++		return;
++	auto *constant = llvm::dyn_cast<llvm::ConstantAggregate>(call->getOperand(2));
++	if (!constant || constant->getNumOperands() != 2)
++	{
++		// CreateHandleFromBinding's third operand is its index; its properties come with the AnnotateHandle of it.
++		if (!annotate)
++			return;
++		// AnnotateHandle properties that aren't a constant: assume the worst of them.
++		flags |= DXIL_SPV_METALSHARP_SCAN_UAV_BIT | DXIL_SPV_METALSHARP_SCAN_INT64_ATOMICS_BIT |
++		         DXIL_SPV_METALSHARP_SCAN_32BIT_TYPED_SRV_BIT | DXIL_SPV_METALSHARP_SCAN_THREE_COMPONENT_TYPED_SRV_BIT;
++		return;
++	}
++
++	uint32_t type = uint32_t(constant->getOperand(0)->getUniqueInteger().getZExtValue());
++	uint32_t params = uint32_t(constant->getOperand(1)->getUniqueInteger().getZExtValue());
++	auto kind = DXIL::ResourceKind(type & 0xff);
++	bool uav = (type & (1u << 12)) != 0 && kind != DXIL::ResourceKind::CBuffer && kind != DXIL::ResourceKind::Sampler;
++
++	if (uav)
++		flags |= DXIL_SPV_METALSHARP_SCAN_UAV_BIT;
++	if (metalsharp_scan_kind_is_feedback(kind))
++		flags |= DXIL_SPV_METALSHARP_SCAN_INT64_ATOMICS_BIT;
++
++	if (kind != DXIL::ResourceKind::StructuredBuffer && kind != DXIL::ResourceKind::RawBuffer &&
++	    kind != DXIL::ResourceKind::CBuffer && kind != DXIL::ResourceKind::Sampler)
++	{
++		auto component = DXIL::ComponentType(params & 0xff);
++		if (metalsharp_scan_component_is_64bit_int(component))
++			flags |= DXIL_SPV_METALSHARP_SCAN_INT64_ATOMICS_BIT;
++		if (!uav && kind == DXIL::ResourceKind::TypedBuffer)
++			metalsharp_scan_typed_srv(component, (params >> 8) & 0xff, flags);
++	}
++}
++
++static bool metalsharp_scan_type_is_int64(const llvm::Type *type)
++{
++	return type && type->getTypeID() == llvm::Type::TypeID::IntegerTyID && type->getIntegerBitWidth() == 64;
++}
++
++static void metalsharp_scan_dx_op(const llvm::CallInst *call, unsigned &flags)
++{
++	auto *opcode_value = call->getNumOperands() ? llvm::dyn_cast<llvm::ConstantInt>(call->getOperand(0)) : nullptr;
++	if (!opcode_value)
++		return;
++	auto opcode = uint32_t(opcode_value->getUniqueInteger().getZExtValue());
++
++	switch (DXIL::Op(opcode))
++	{
++	case DXIL::Op::SampleGrad:
++	case DXIL::Op::SampleCmpGrad:
++		flags |= DXIL_SPV_METALSHARP_SCAN_SAMPLES_WITH_GRADIENTS_BIT;
++		break;
++
++	case DXIL::Op::SampleLevel:
++	case DXIL::Op::SampleCmpLevelZero:
++	case DXIL::Op::SampleCmpLevel:
++		flags |= DXIL_SPV_METALSHARP_SCAN_SAMPLES_WITH_EXPLICIT_LOD_BIT;
++		break;
++
++	case DXIL::Op::CheckAccessFullyMapped:
++		flags |= DXIL_SPV_METALSHARP_SCAN_SPARSE_RESIDENCY_BIT;
++		break;
++
++	case DXIL::Op::AtomicBinOp:
++	case DXIL::Op::AtomicCompareExchange:
++		if (metalsharp_scan_type_is_int64(call->getType()))
++			flags |= DXIL_SPV_METALSHARP_SCAN_INT64_ATOMICS_BIT;
++		break;
++
++	case DXIL::Op::WriteSamplerFeedback:
++	case DXIL::Op::WriteSamplerFeedbackBias:
++	case DXIL::Op::WriteSamplerFeedbackLevel:
++	case DXIL::Op::WriteSamplerFeedbackGrad:
++		flags |= DXIL_SPV_METALSHARP_SCAN_INT64_ATOMICS_BIT;
++		break;
++
++	case DXIL::Op::AnnotateHandle:
++	case DXIL::Op::CreateHandleFromBinding:
++		metalsharp_scan_handle_properties(call, DXIL::Op(opcode) == DXIL::Op::AnnotateHandle, flags);
++		break;
++
++	case DXIL::Op::AllocateRayQuery2:
++	case DXIL::Op::HitObject_FromRayQuery:
++	case DXIL::Op::HitObject_FromRayQueryWithAttrs:
++		flags |= DXIL_SPV_METALSHARP_SCAN_RAY_QUERY_BIT;
++		break;
++
++	default:
++		if (opcode >= uint32_t(DXIL::Op::AllocateRayQuery) &&
++		    opcode <= uint32_t(DXIL::Op::RayQuery_CommittedInstanceContributionToHitGroupIndex))
++			flags |= DXIL_SPV_METALSHARP_SCAN_RAY_QUERY_BIT;
++		break;
++	}
++}
++#endif
++
++dxil_spv_result dxil_spv_parsed_blob_scan_metalsharp(dxil_spv_parsed_blob blob, unsigned *flags)
++{
++#ifdef HAVE_LLVMBC
++	unsigned result = 0;
++	auto &module = blob->bc.get_module();
++
++	metalsharp_scan_resources(module, result);
++
++	for (auto itr = module.begin(); itr != module.end(); ++itr)
++	{
++		const llvm::Function *func = *itr;
++		for (auto &bb : *func)
++		{
++			for (auto &inst : bb)
++			{
++				if (auto *call = llvm::dyn_cast<llvm::CallInst>(&inst))
++				{
++					auto *callee = call->getCalledFunction();
++					if (callee && strncmp(callee->getName().data(), "dx.op", 5) == 0)
++						metalsharp_scan_dx_op(call, result);
++				}
++				else if (auto *rmw = llvm::dyn_cast<llvm::AtomicRMWInst>(&inst))
++				{
++					if (metalsharp_scan_type_is_int64(rmw->getType()) ||
++					    (rmw->getValOperand() && metalsharp_scan_type_is_int64(rmw->getValOperand()->getType())))
++						result |= DXIL_SPV_METALSHARP_SCAN_INT64_ATOMICS_BIT;
++				}
++				else if (auto *cmpxchg = llvm::dyn_cast<llvm::AtomicCmpXchgInst>(&inst))
++				{
++					if (cmpxchg->getNewValOperand() && metalsharp_scan_type_is_int64(cmpxchg->getNewValOperand()->getType()))
++						result |= DXIL_SPV_METALSHARP_SCAN_INT64_ATOMICS_BIT;
++				}
++				else if (auto *extract = llvm::dyn_cast<llvm::ExtractValueInst>(&inst))
++				{
++					// A load's residency status: the fifth element of a ResRet, or the second of a vector load's
++					// {vector, status}.
++					const llvm::Type *type = extract->getAggregateOperand() ?
++					                         extract->getAggregateOperand()->getType() : nullptr;
++					if (type && type->getTypeID() == llvm::Type::TypeID::StructTyID && extract->getNumIndices() >= 1)
++					{
++						unsigned index = extract->getIndices()[0];
++						unsigned count = type->getStructNumElements();
++						if ((count == 5 && index == 4) ||
++						    (count == 2 && index == 1 &&
++						     type->getStructElementType(0)->getTypeID() == llvm::Type::TypeID::VectorTyID))
++							result |= DXIL_SPV_METALSHARP_SCAN_SPARSE_RESIDENCY_BIT;
++					}
++				}
++			}
++		}
++	}
++
++	*flags = result;
++	return DXIL_SPV_SUCCESS;
++#else
++	(void)blob;
++	*flags = ~0u;
++	return DXIL_SPV_ERROR_UNSUPPORTED_FEATURE;
++#endif
++}
++
+ dxil_spv_result dxil_spv_converter_set_meta_descriptor(
+ 		dxil_spv_converter converter, dxil_spv_meta_descriptor meta,
+ 		dxil_spv_meta_descriptor_kind kind, unsigned desc_set, unsigned binding_or_push_index)
+diff --git a/dxil_spirv_c.h b/dxil_spirv_c.h
+index fa06c2c3..aaf85c38 100644
+--- a/dxil_spirv_c.h
++++ b/dxil_spirv_c.h
+@@ -1175,6 +1175,36 @@ DXIL_SPV_PUBLIC_API dxil_spv_result dxil_spv_converter_samples_with_gradients(
+ DXIL_SPV_PUBLIC_API dxil_spv_result dxil_spv_converter_samples_with_explicit_lod(
+ 	dxil_spv_converter converter, dxil_spv_bool *result);
+ 
++/* MetalSharp: what a scan of the parsed module, without converting it, finds that VKD3D-Proton's Metal Shader
++ * Converter bridge decides by. Each flag may be set where the conversion wouldn't report it (the scan reads every
++ * function and resource, used or not), never the other way round. */
++typedef enum dxil_spv_metalsharp_scan_flag_bits
++{
++	/* As dxil_spv_converter_declares_three_component_typed_srv. */
++	DXIL_SPV_METALSHARP_SCAN_THREE_COMPONENT_TYPED_SRV_BIT = 1u << 0,
++	/* As dxil_spv_converter_declares_32bit_typed_srv. */
++	DXIL_SPV_METALSHARP_SCAN_32BIT_TYPED_SRV_BIT = 1u << 1,
++	/* As dxil_spv_converter_samples_with_gradients. */
++	DXIL_SPV_METALSHARP_SCAN_SAMPLES_WITH_GRADIENTS_BIT = 1u << 2,
++	/* As dxil_spv_converter_samples_with_explicit_lod. */
++	DXIL_SPV_METALSHARP_SCAN_SAMPLES_WITH_EXPLICIT_LOD_BIT = 1u << 3,
++	/* 64-bit atomics on memory or resources, or 64-bit typed or sampler feedback resources (Int64Atomics or
++	 * Int64ImageEXT in the SPIR-V). */
++	DXIL_SPV_METALSHARP_SCAN_INT64_ATOMICS_BIT = 1u << 4,
++	/* Reads a resource load's residency status (SparseResidency in the SPIR-V). */
++	DXIL_SPV_METALSHARP_SCAN_SPARSE_RESIDENCY_BIT = 1u << 5,
++	/* Ray queries (RayQueryKHR in the SPIR-V). */
++	DXIL_SPV_METALSHARP_SCAN_RAY_QUERY_BIT = 1u << 6,
++	/* Declares or annotates a UAV. */
++	DXIL_SPV_METALSHARP_SCAN_UAV_BIT = 1u << 7,
++	DXIL_SPV_METALSHARP_SCAN_INT_MAX = 0x7fffffff
++} dxil_spv_metalsharp_scan_flag_bits;
++
++/* MetalSharp: scans a parsed module for dxil_spv_metalsharp_scan_flag_bits. DXIL_SPV_ERROR_UNSUPPORTED_FEATURE
++ * when it can't (a build on LLVM rather than LLVMBC). */
++DXIL_SPV_PUBLIC_API dxil_spv_result dxil_spv_parsed_blob_scan_metalsharp(
++	dxil_spv_parsed_blob blob, unsigned *flags);
++
+ /* Intended to be added to the GLSL output in repro suite.
+  * Attempts to analyze the DXIL for potential out of spec behavior that needs another pair of eyes.
+  * Lifetime of string is only as long as converter is alive.
+-- 
+2.54.0 (Apple Git-157)
+
