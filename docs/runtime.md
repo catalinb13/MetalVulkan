@@ -34,7 +34,7 @@ pipeline waits if it isn't done.
 | Variable | Effect |
 | --- | --- |
 | `MVK_CONFIG_DEFERRED_PIPELINES=0` | Compile in the creating call instead. |
-| `MVK_CONFIG_PARALLEL_STAGE_COMPILE=1` | Compile a pipeline's fragment shader alongside its vertex shader. Off by default, as its compiles wait on Metal from GCD worker threads. |
+| `MVK_CONFIG_PARALLEL_STAGE_COMPILE=0` | Compile a pipeline's fragment shader after its vertex shader, instead of alongside it on one of MoltenVK's stage compile threads (2 to 8, half the CPU cores). A fragment shader no thread has started yet when the pipeline needs it compiles on the creating thread. |
 | `MVK_CONFIG_SHOULD_MAXIMIZE_CONCURRENT_COMPILATION=0` | Don't have Metal compile with as many threads as the machine has (the default). |
 | `MVK_CONFIG_PIPELINE_COMPILE_WAIT_LIMIT=s` | How long a draw or dispatch waits for its pipeline's compile before it is skipped (default 30 s; `0` waits for ever). Waits are logged at 2 and 10 s and counted, with a summary at exit. |
 
