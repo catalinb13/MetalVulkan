@@ -24,6 +24,9 @@ namespace dxvk {
     /// Enable graphics pipeline library
     Tristate enableGraphicsPipelineLibrary = Tristate::Auto;
 
+    /// Builds the pipelines of earlier launches ahead of their draws (DxvkPipelineReplay)
+    Tristate pipelineReplay = Tristate::Auto;
+
     /// Enable descriptor heap
     Tristate enableDescriptorHeap = Tristate::Auto;
 

@@ -17,6 +17,7 @@ namespace dxvk {
           DxvkComputePipelineShaders  shaders,
           DxvkShaderPipelineLibrary*  library)
   : m_device        (device),
+    m_manager       (pipeMgr),
     m_stats         (&pipeMgr->m_stats),
     m_library       (library),
     m_shaders       (std::move(shaders)),
@@ -56,8 +57,13 @@ namespace dxvk {
         std::lock_guard<dxvk::mutex> lock(m_mutex);
         instance = this->findInstance(state);
 
-        if (!instance)
+        if (!instance) {
           instance = this->createInstance(state);
+
+          // A pipeline a dispatch had to build: recorded, for later launches to build ahead
+          if (instance->handle)
+            m_manager->replay().recordCompute(m_shaders, state);
+        }
       }
 
       return instance->handle;
@@ -67,7 +73,8 @@ namespace dxvk {
 
   void DxvkComputePipeline::compilePipeline(
     const DxvkComputePipelineStateInfo& state) {
-    if (!m_library) {
+    // Without pipeline libraries, the library has no pipeline and dispatches use instances
+    if (!m_library || !m_device->canUseGraphicsPipelineLibrary()) {
       std::lock_guard<dxvk::mutex> lock(m_mutex);
 
       if (!this->findInstance(state))

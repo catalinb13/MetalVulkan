@@ -1128,6 +1128,10 @@ namespace dxvk {
         // which will then acquire it to increment the use counter.
         lock.unlock();
 
+        // A pipeline a draw had to build: recorded, for later launches to build ahead
+        if (instance->fastHandle.load() || instance->baseHandle.load())
+          m_manager->replay().recordGraphics(m_shaders, state);
+
         // If necessary, compile an optimized pipeline variant
         if (!instance->fastHandle.load())
           m_workers->compileGraphicsPipeline(this, state, DxvkPipelinePriority::Low);
