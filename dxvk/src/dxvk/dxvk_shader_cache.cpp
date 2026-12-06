@@ -1,5 +1,6 @@
 #include <iomanip>
 #include <version.h>
+#include <shader_cache_version.h>
 
 #include "dxvk_shader_cache.h"
 
@@ -187,7 +188,7 @@ namespace dxvk {
 
     LutHeader header = { };
     header.magic = { 'D', 'X', 'V', 'K' };
-    header.versionString = DXVK_VERSION;
+    header.versionString = DXVK_SHADER_CACHE_VERSION;
 
     if (!writeHeader(m_lutFile, header)) {
       Logger::warn(str::format("Failed to write cache header: ", path + m_filePaths.lutFile));
@@ -210,9 +211,9 @@ namespace dxvk {
       return false;
     }
 
-    if (header.versionString != DXVK_VERSION) {
-      Logger::warn(str::format("Cache was created with DXVK version ", header.versionString,
-        ", but current version is ", DXVK_VERSION, ". Discarding old cache."));
+    if (header.versionString != DXVK_SHADER_CACHE_VERSION) {
+      Logger::warn(str::format("Cache was created with shader cache version ", header.versionString,
+        ", but current version is ", DXVK_SHADER_CACHE_VERSION, ". Discarding old cache."));
       return false;
     }
 

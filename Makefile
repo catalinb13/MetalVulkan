@@ -13,7 +13,7 @@ DXVK_COMMIT ?= 8f1e28deed3ad30802f7e1bdff428ec14e6e7817
 .PHONY: help tools docs-check env vkd3d moltenvk metal3 build flprobe stage ladder \
 	dxgi dxgi-probe dxgi-test dxgi-present-probe dxgi-present-test \
 	dxgi-lifecycle-probe dxgi-lifecycle-test dxgi-formats-probe \
-	dxgi-formats-test dxgi-sync-probe dxgi-sync-test package test clean shim install-test
+	dxgi-formats-test dxgi-sync-probe dxgi-sync-test package test clean shim install-test vk-test
 
 help:
 	@printf '%s\n' \
@@ -40,6 +40,7 @@ help:
 	  'make stage       stage the matched D3D12 pair and MoltenVK ICD' \
 	  'make ladder      run flprobe through WINE_RUNNER' \
 	  'make package     create the release runtime tarball' \
+	  'make vk-test     build and run the native MoltenVK GPU tests (tests/vk) on artifacts/mvk-new' \
 	  'make test        run docs-check and the available local checks' \
 	  'make clean       remove generated build/staging outputs only'
 
@@ -164,6 +165,9 @@ ladder: flprobe
 
 package:
 	@bash scripts/package-runtime.sh "$(PACKAGE)"
+
+vk-test:
+	@bash tests/vk/run.sh
 
 test: docs-check
 	@echo 'static checks: PASS'

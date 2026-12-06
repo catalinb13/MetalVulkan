@@ -223,6 +223,13 @@ dxvk_version = vcs_tag(
   output: 'version.h',
 )
 
+# MetalVulkan: the shader cache's version (shader_cache_version.h.in)
+dxvk_shader_cache_version = vcs_tag(
+  command: ['sh', '-c', 'printf "%s-%s" "$(cat RELEASE)" "$(find subprojects/dxbc-spirv/dxbc subprojects/dxbc-spirv/ir subprojects/dxbc-spirv/sm3 subprojects/dxbc-spirv/util src/dxvk/dxvk_shader_ir.cpp src/dxvk/dxvk_shader_ir.h src/dxvk/dxvk_shader_cache.cpp src/dxvk/dxvk_shader_cache.h src/d3d11/d3d11_shader.cpp src/d3d11/d3d11_shader.h src/d3d9/d3d9_shader.cpp src/d3d9/d3d9_shader.h src/d3d9/d3d9_swvp_emu.cpp -type f -name "*.[ch]*" | LC_ALL=C sort | xargs cat | shasum | cut -c1-16)"'],
+  input:  'shader_cache_version.h.in',
+  output: 'shader_cache_version.h',
+)
+
 conf_data = configuration_data()
 conf_data.set('BUILD_COMPILER', cpp.get_id())
 conf_data.set('BUILD_COMPILER_VERSION', cpp.version())

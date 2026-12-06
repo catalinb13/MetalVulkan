@@ -159,7 +159,15 @@ namespace dxvk {
 
   uint32_t GetVertexCount(D3DPRIMITIVETYPE type, UINT count);
 
-  DxvkInputAssemblyState DecodeInputAssemblyState(D3DPRIMITIVETYPE type);
+  /**
+   * \brief The input assembly state of a D3D9 primitive type
+   *
+   * D3D9 has no primitive restart. \p restart turns it on for strips, which only
+   * changes draws with an index of all ones: none in a 32-bit index buffer is a
+   * valid D3D9 vertex. Metal always restarts indexed strips, so a strip drawn
+   * without restart takes a slower path there.
+   */
+  DxvkInputAssemblyState DecodeInputAssemblyState(D3DPRIMITIVETYPE type, bool restart = false);
 
   VkBlendFactor DecodeBlendFactor(D3DBLEND BlendFactor, bool IsAlpha);
 

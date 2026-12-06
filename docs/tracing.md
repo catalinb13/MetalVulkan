@@ -37,8 +37,14 @@ Each game gets its own folder: `~/.metalsharp/logs/trace/<exe name>/`, or
 | `moltenvk.log` | MoltenVK (lines are `<ms since start> [<category>] <thread>: message`) |
 | `shaders/` | both layers, with `shader` |
 | `queue-profile.json` | VKD3D-Proton, with `cpu`; open it in `chrome://tracing` or Perfetto |
+| `flight.log` | MoltenVK, always, when a command buffer fails or the device is lost: its last 4096 queue events |
 
 Each launch moves the previous launch's logs to `vkd3d.prev.log` and `moltenvk.prev.log`.
+
+MoltenVK's flight recorder keeps the last 4096 submissions, Metal command buffer commits and completions (with their
+status and error), presents, waits for pipeline compiles and device losses, even without `METALSHARP_TRACE`. It
+writes them to `flight.log`, newest last, with how long before the failure each happened, so a crash or device loss
+can be read after the fact. `MVK_CONFIG_FLIGHT_RECORDER=0` turns it off.
 
 ## Other settings
 
@@ -53,6 +59,9 @@ Each launch moves the previous launch's logs to `vkd3d.prev.log` and `moltenvk.p
   converted again, so set `MVK_CONFIG_PIPELINE_CACHE_PATH=0` (and clear `vkd3d-proton.cache`) for a full capture.
 - `gpu` does not turn on VKD3D-Proton's breadcrumbs. They need `VK_AMD_buffer_marker` or
   `VK_NV_device_diagnostic_checkpoints`, which MoltenVK lacks, and with them on the D3D12 device fails to create.
+- MoltenVK reports failed command buffers through `VK_KHR_device_fault`: the Metal error, the command buffer's label,
+  and its first faulted encoder with that encoder's last signpost. VKD3D-Proton prints them when the device is removed
+  with `VKD3D_CONFIG=fault`; encoders and signposts are named while tracing `gpu`.
 
 ## Cost
 

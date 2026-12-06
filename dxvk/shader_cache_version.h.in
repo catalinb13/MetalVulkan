@@ -1,0 +1,6 @@
+#pragma once
+
+// MetalVulkan: the version a shader cache file must have been written with (dxvk_shader_cache.cpp): a hash of the
+// sources that decide what it holds (dxbc-spirv, DXVK's IR and cache code, and the D3D9 and D3D11 shader front ends),
+// so a MetalVulkan commit that changes none of them keeps every game's cache, where DXVK_VERSION changed with each.
+#define DXVK_SHADER_CACHE_VERSION "@VCS_TAG@"

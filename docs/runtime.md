@@ -36,6 +36,48 @@ pipeline waits if it isn't done.
 | `MVK_CONFIG_DEFERRED_PIPELINES=0` | Compile in the creating call instead. |
 | `MVK_CONFIG_PARALLEL_STAGE_COMPILE=1` | Compile a pipeline's fragment shader alongside its vertex shader. Off by default, as its compiles wait on Metal from GCD worker threads. |
 | `MVK_CONFIG_SHOULD_MAXIMIZE_CONCURRENT_COMPILATION=0` | Don't have Metal compile with as many threads as the machine has (the default). |
+| `MVK_CONFIG_PIPELINE_COMPILE_WAIT_LIMIT=s` | How long a draw or dispatch waits for its pipeline's compile before it is skipped (default 30 s; `0` waits for ever). Waits are logged at 2 and 10 s and counted, with a summary at exit. |
+
+## Caches and recovery
+
+MoltenVK keeps each game's pipeline cache (`<app>-<key>.mvkpc`), Metal binary archive and converted shaders
+(`<app>.msc/`) in `~/Library/Caches/MoltenVK`. The pipeline cache ends with a checksum and is written through
+`F_FULLFSYNC` before it replaces the old one; one that fails its checksum is renamed `.damaged` and rebuilt. Once a
+launch, in the background, pipeline caches of other MoltenVK builds unused for 3 days and binary archives of other
+macOS builds are removed, and `<app>.msc/` is cut back
+to 384 MB when it passes 512 MB, the files used longest ago first.
+
+A shader still converting when the process died twice is converted no more: its pipelines use SPIR-V from then on
+(listed in `<app>.msc-deny`). If three launches in a row end before presenting 300 frames, without reaching `exit()`,
+the game's caches are set aside (renamed `.quarantine`) and built again.
+
+| Variable | Effect |
+| --- | --- |
+| `MVK_CONFIG_PIPELINE_CACHE_PRUNE=0` | Never remove old caches. |
+| `MVK_CONFIG_MSC_QUARANTINE=0` | Convert every shader, whatever happened to it before. |
+| `METALSHARP_SAFE_MODE=0` | Never set a game's caches aside. |
+| `MVK_CONFIG_GPU_ERROR_BUDGET=n` | Carry on after up to n page faults, timeouts or out-of-memory errors of a command buffer in 10 s, instead of losing the device at the first (default 0). |
+| `MVK_CONFIG_FLIGHT_RECORDER=0` | No flight recorder (`docs/tracing.md`). |
+
+## Memory budget
+
+On Apple GPUs the budget `VK_EXT_memory_budget` reports, which DXVK's allocator and DXGI's `QueryVideoMemoryInfo`
+pass on, is 0.7 of Metal's recommended working set. It drops while macOS is short of memory: at a pressure warning to
+a little under what the process holds (by a tenth of it, at least 256 MB), between a half and three quarters of the
+working set, and at critical pressure to half. DXVK then frees its empty memory chunks, and DXGI tells games that
+registered for it that the budget changed, so memory goes back to macOS before it pages. The lowered budget moves in
+256 MB steps and stays for 10 seconds after the pressure ends, so it doesn't swing with each reading. Pressure is read
+at most every 250 ms, and MoltenVK's log says when the budget changes. This is Mullion's memory-pressure governor and
+budget factor.
+
+Under pressure MoltenVK also gives memory back itself: idle temporary buffers are freed instead of kept for reuse,
+pooled buffers no command uses are marked purgeable, converted shaders held in memory drop by half, and fewer
+depth-bounds snapshots are kept.
+
+| Variable | Effect |
+| --- | --- |
+| `MVK_CONFIG_MEMORY_BUDGET_FACTOR=f` | The budget at normal pressure, as a share of the working set (0.25 to 1). `1` is the budget before the governor. |
+| `MVK_CONFIG_MEMORY_PRESSURE_GOVERNOR=0` | Keep the budget at that share whatever macOS's memory pressure. |
 
 ## Metal Shader Converter
 
@@ -51,8 +93,9 @@ These stay on SPIR-V: geometry shaders, tessellation with a geometry shader, str
 conservative rasterization, the depth bounds test, view instancing, ray queries, 64-bit atomics, barycentrics,
 residency feedback, min/max sampler filtering, and three-component 32-bit typed buffers.
 
-Converted shaders are kept on disk beside MoltenVK's pipeline cache (`<cache>.msc/`, one file each), so a relaunch
-converts none of them again. The converter targets the GPU's Apple family and the running macOS.
+Converted shaders are kept on disk beside MoltenVK's pipeline cache (`<app>.msc/`, one file each), so a relaunch
+converts none of them again, even after a macOS update. The converter targets the GPU's Apple family and the running
+macOS.
 
 | Variable | Effect |
 | --- | --- |
@@ -82,12 +125,13 @@ converts none of them again. The converter targets the GPU's Apple family and th
 
 ## Command encoding and MetalFX
 
-Command lists encode into Metal when their recording ends, on the thread that recorded them, not all at once on the
-submitting thread. MetalFX's temporal scaler is made without stopping the queue.
+Command lists encode into Metal at submission, on the queue's own thread, so the submitting thread keeps going.
+They can instead encode when their recording ends, on the thread that recorded them. MetalFX's temporal scaler is made
+without stopping the queue.
 
 | Variable | Effect |
 | --- | --- |
-| `MVK_CONFIG_PREFILL_METAL_COMMAND_BUFFERS=0` | Encode command lists at submission. |
+| `MVK_CONFIG_PREFILL_METAL_COMMAND_BUFFERS=1` | Encode command lists when their recording ends (at most half the queue's Metal command buffers held so). |
 | `MVK_CONFIG_METALFX_SYNCHRONOUS_INIT=1` | Wait for MetalFX's temporal scaler to be made. |
 | `MVK_CONFIG_METALFX_OUTPUT_MOTION=1` | Let MetalFX take output-resolution motion vectors itself (macOS 27), instead of a downscale pass. |
 

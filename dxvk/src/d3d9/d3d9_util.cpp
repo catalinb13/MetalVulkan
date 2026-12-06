@@ -136,7 +136,7 @@ namespace dxvk {
   }
 
 
-  DxvkInputAssemblyState DecodeInputAssemblyState(D3DPRIMITIVETYPE type) {
+  DxvkInputAssemblyState DecodeInputAssemblyState(D3DPRIMITIVETYPE type, bool restart) {
     switch (type) {
       default:
       case D3DPT_TRIANGLELIST:
@@ -149,10 +149,10 @@ namespace dxvk {
         return DxvkInputAssemblyState(VK_PRIMITIVE_TOPOLOGY_LINE_LIST, false);
 
       case D3DPT_LINESTRIP:
-        return DxvkInputAssemblyState(VK_PRIMITIVE_TOPOLOGY_LINE_STRIP, false);
+        return DxvkInputAssemblyState(VK_PRIMITIVE_TOPOLOGY_LINE_STRIP, restart);
 
       case D3DPT_TRIANGLESTRIP:
-        return DxvkInputAssemblyState(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, false);
+        return DxvkInputAssemblyState(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, restart);
 
       case D3DPT_TRIANGLEFAN:
         return DxvkInputAssemblyState(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN, false);

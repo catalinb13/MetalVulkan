@@ -234,6 +234,7 @@ namespace dxvk {
       m_conservativeMode(uint16_t(conservativeMode)),
       m_flatShading     (uint16_t(flatShading)),
       m_lineMode        (uint16_t(lineMode)),
+      m_depthBoundsUsed (0),
       m_reserved        (0) { }
     
     VkBool32 depthClipEnable() const {
@@ -260,6 +261,18 @@ namespace dxvk {
       return VkLineRasterizationModeEXT(m_lineMode);
     }
 
+    // MetalVulkan: whether the context's depth bounds are other than [0, 1]. Pipelines are only made with dynamic
+    // depth bounds while they are, since MoltenVK emulates the test in every fragment shader of such a pipeline on
+    // GPUs without Metal depth bounds (Apple 7 to 9), whether the test is enabled or not: a discard, a copy of the
+    // depth target, and per-sample shading under MSAA, for a test D3D9 to 11 games almost never use.
+    bool depthBoundsUsed() const {
+      return m_depthBoundsUsed;
+    }
+
+    void setDepthBoundsUsed(bool used) {
+      m_depthBoundsUsed = uint16_t(used);
+    }
+
     bool eq(const DxvkRsInfo& other) const {
       return !std::memcmp(this, &other, sizeof(*this));
     }
@@ -272,7 +285,8 @@ namespace dxvk {
     uint16_t m_conservativeMode       : 2;
     uint16_t m_flatShading            : 1;
     uint16_t m_lineMode               : 2;
-    uint16_t m_reserved               : 3;
+    uint16_t m_depthBoundsUsed        : 1;
+    uint16_t m_reserved               : 2;
   
   };
 
@@ -656,7 +670,7 @@ namespace dxvk {
     }
 
     bool useDynamicDepthBounds() const {
-      return rt.getDepthStencilFormat();
+      return rt.getDepthStencilFormat() && rs.depthBoundsUsed();
     }
 
     bool useDynamicStencilTest() const {
