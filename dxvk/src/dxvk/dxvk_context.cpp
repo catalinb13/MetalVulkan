@@ -2808,6 +2808,14 @@ namespace dxvk {
     if (m_state.dyn.depthBounds != depthBounds) {
       m_state.dyn.depthBounds = depthBounds;
       m_flags.set(DxvkContextFlag::GpDirtyDepthBounds);
+
+      // MetalVulkan: pipelines have dynamic depth bounds only while bounds are set (DxvkRsInfo::depthBoundsUsed)
+      bool used = depthBounds.minDepthBounds > 0.0f || depthBounds.maxDepthBounds < 1.0f;
+
+      if (m_state.gp.state.rs.depthBoundsUsed() != used) {
+        m_state.gp.state.rs.setDepthBoundsUsed(used);
+        m_flags.set(DxvkContextFlag::GpDirtyPipelineState);
+      }
     }
   }
   
@@ -2924,6 +2932,7 @@ namespace dxvk {
       rs.conservativeMode(),
       rs.flatShading(),
       rs.lineMode());
+    rsInfo.setDepthBoundsUsed(m_state.gp.state.rs.depthBoundsUsed());
 
     if (!m_state.gp.state.rs.eq(rsInfo)) {
       m_flags.set(DxvkContextFlag::GpDirtyPipelineState,

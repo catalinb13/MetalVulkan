@@ -24,9 +24,14 @@ fi
 # Metal's private API (compiled libraries kept in pipeline caches, and what the runtime was tested with), and the key
 # pipeline caches are kept under (scripts/moltenvk-cache-key.sh), so a rebuild that changes no shader source keeps them.
 CACHE_KEY=$("$WS/scripts/moltenvk-cache-key.sh" "$SRC")
+# The Metal Shader Converter's disk cache (<app>.msc/) is kept across MoltenVK builds; this key changes with what its
+# conversions depend on: the bridge (MVKShaderModule), the converter's headers and runtime, and DXC's dxilconv patch.
+MSC_KEY=$( { shasum "$SRC"/MoltenVK/MoltenVK/GPUObjects/MVKShaderModule.{h,mm}
+    find "$SRC/MoltenVK/MoltenVK/MetalShaderConverter" -type f | LC_ALL=C sort | xargs shasum
+    shasum "$WS/patches/dxc/metalsharp-dxilconv.diff"; } | sed 's#  .*/#  #' | shasum | cut -c1-16)
 xcodebuild build -project MoltenVKPackaging.xcodeproj -scheme "MoltenVK Package (macOS only)" \
     -destination "generic/platform=macOS" -configuration Release MACOSX_DEPLOYMENT_TARGET=15.0 \
-    GCC_PREPROCESSOR_DEFINITIONS="\$(inherited) MVK_USE_METAL_PRIVATE_API=1 MVK_PIPELINE_CACHE_SOURCES_HASH=0x${CACHE_KEY}ULL" \
+    GCC_PREPROCESSOR_DEFINITIONS="\$(inherited) MVK_USE_METAL_PRIVATE_API=1 MVK_PIPELINE_CACHE_SOURCES_HASH=0x${CACHE_KEY}ULL MVK_MSC_CACHE_SOURCES_HASH=0x${MSC_KEY}ULL" \
     -derivedDataPath "$DD"
 mkdir -p "$OUT"
 cp Package/Release/MoltenVK/dynamic/dylib/macOS/libMoltenVK.dylib "$OUT/"

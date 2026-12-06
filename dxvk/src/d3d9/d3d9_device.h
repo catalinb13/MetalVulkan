@@ -1040,7 +1040,7 @@ namespace dxvk {
 
     uint32_t GetInstanceCount() const;
 
-    void PrepareDraw(D3DPRIMITIVETYPE PrimitiveType, bool UploadVBOs, bool UploadIBOs);
+    void PrepareDraw(D3DPRIMITIVETYPE PrimitiveType, bool UploadVBOs, bool UploadIBOs, bool Index32 = false);
 
     void EnsureSamplerLimit();
 
@@ -1500,7 +1500,7 @@ namespace dxvk {
 
     void UpdateFixedFunctionPS();
 
-    void ApplyPrimitiveType(D3DPRIMITIVETYPE PrimType);
+    void ApplyPrimitiveType(D3DPRIMITIVETYPE PrimType, bool Index32);
 
     bool UseProgrammableVS();
 

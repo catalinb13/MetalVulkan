@@ -3119,7 +3119,9 @@ namespace dxvk {
     UploadPerDrawData(MinVertexIndex, NumVertices, StartIndex, indexCount,
       BaseVertexIndex, &dynamicSysmemVBOs, &dynamicSysmemIBO);
 
-    PrepareDraw(PrimitiveType, !dynamicSysmemVBOs, !dynamicSysmemIBO);
+    bool index32 = m_state.indices != nullptr
+      && m_state.indices->GetCommonBuffer()->Desc()->Format == D3D9Format::INDEX32;
+    PrepareDraw(PrimitiveType, !dynamicSysmemVBOs, !dynamicSysmemIBO, index32);
 
     VkDrawIndexedIndirectCommand draw = {};
     draw.indexCount = indexCount;
@@ -3229,7 +3231,7 @@ namespace dxvk {
     if (unlikely(!PrimitiveCount || !NumVertices))
       return D3D_OK;
 
-    PrepareDraw(PrimitiveType, false, false);
+    PrepareDraw(PrimitiveType, false, false, IndexDataFormat == D3DFMT_INDEX32);
 
     uint32_t vertexCount = GetVertexCount(PrimitiveType, PrimitiveCount);
 
@@ -7528,7 +7530,7 @@ namespace dxvk {
   }
 
 
-  void D3D9DeviceEx::PrepareDraw(D3DPRIMITIVETYPE PrimitiveType, bool UploadVBOs, bool UploadIBO) {
+  void D3D9DeviceEx::PrepareDraw(D3DPRIMITIVETYPE PrimitiveType, bool UploadVBOs, bool UploadIBO, bool Index32) {
     // Need to update texture masks for FFPS early so that we properly track hazards
     if (unlikely(!UseProgrammablePS()) && m_dirty.test(D3D9DeviceDirtyFlag::FFPixelShader))
       UpdateFixedFunctionPS();
@@ -7724,7 +7726,7 @@ namespace dxvk {
                     D3D9DeviceDirtyFlag::PushDataFfps))
       UpdatePushData();
 
-    ApplyPrimitiveType(PrimitiveType);
+    ApplyPrimitiveType(PrimitiveType, Index32);
   }
 
 
@@ -8685,18 +8687,24 @@ namespace dxvk {
   }
 
 
-  void D3D9DeviceEx::ApplyPrimitiveType(D3DPRIMITIVETYPE PrimType) {
+  void D3D9DeviceEx::ApplyPrimitiveType(D3DPRIMITIVETYPE PrimType, bool Index32) {
     // Special handling for ProcessVertices
     if (unlikely(PrimType == D3DPT_FORCE_DWORD))
       PrimType = D3DPT_POINTLIST;
 
-    if (m_iaState.primitiveType != PrimType) {
+    // Strips drawn from 32-bit indices restart at 0xFFFFFFFF, which is never a D3D9 vertex,
+    // so they keep Metal's fast path for indexed strips (DecodeInputAssemblyState).
+    bool restart = Index32 && (PrimType == D3DPT_LINESTRIP || PrimType == D3DPT_TRIANGLESTRIP);
+
+    if (m_iaState.primitiveType != PrimType || m_iaState.primitiveRestart != restart) {
       m_iaState.primitiveType = PrimType;
+      m_iaState.primitiveRestart = restart;
 
       EmitCs([
-        cPrimType = PrimType
+        cPrimType = PrimType,
+        cRestart  = restart
       ] (DxvkContext* ctx) {
-        auto iaState = DecodeInputAssemblyState(cPrimType);
+        auto iaState = DecodeInputAssemblyState(cPrimType, cRestart);
         ctx->setInputAssemblyState(iaState);
       });
     }
