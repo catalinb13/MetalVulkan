@@ -11,7 +11,7 @@
 #   scripts/fetch-sources.sh [vkd3d-proton] [moltenvk] [dxvk] [nvapi] [dxc]   (default: all five)
 set -e
 WS="$(cd "$(dirname "$0")/.." && pwd)"
-VKD3D_REV=ef9a02e873715c9e2da0d6db8a236aca8380b303
+VKD3D_REV=91320c71a02fcd8852d427c73c8e7cd2351cdb14
 MOLTENVK_REV=5189f8de
 DXC_TAG=v1.9.2609
 mkdir -p "$WS/sources"

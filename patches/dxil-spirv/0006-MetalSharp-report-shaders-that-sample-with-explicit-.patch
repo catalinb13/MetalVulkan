@@ -1,7 +1,7 @@
-From 624188ccf6a253fec1ef14387c5928a74166868a Mon Sep 17 00:00:00 2001
+From 3a0937a83a91fb47381d6a3ad2c9d6739b7f0837 Mon Sep 17 00:00:00 2001
 From: Avery Felts <averyfelts@aol.com>
 Date: Fri, 6 Nov 2026 09:21:58 -0700
-Subject: [PATCH 07/10] MetalSharp: report shaders that sample with explicit
+Subject: [PATCH 06/10] MetalSharp: report shaders that sample with explicit
  gradients
 
 dxil_spv_converter_samples_with_gradients: the shader uses SampleGrad or
@@ -18,10 +18,10 @@ on SPIR-V where a biased sampler can reach them.
  6 files changed, 25 insertions(+)
 
 diff --git a/dxil_converter.cpp b/dxil_converter.cpp
-index 0ed57544..dbb42209 100644
+index 97ebe7eb..21061d21 100644
 --- a/dxil_converter.cpp
 +++ b/dxil_converter.cpp
-@@ -147,6 +147,11 @@ bool Converter::declares_32bit_typed_srv() const
+@@ -152,6 +152,11 @@ bool Converter::declares_32bit_typed_srv() const
  	return impl->declares_32bit_typed_srv;
  }
  
@@ -34,10 +34,10 @@ index 0ed57544..dbb42209 100644
  {
  	switch (type)
 diff --git a/dxil_converter.hpp b/dxil_converter.hpp
-index 8d17985c..d48978dc 100644
+index 1016fa27..45604042 100644
 --- a/dxil_converter.hpp
 +++ b/dxil_converter.hpp
-@@ -1115,6 +1115,7 @@ public:
+@@ -1142,6 +1142,7 @@ public:
  	bool is_multiview_compatible() const;
  	bool declares_three_component_typed_srv() const;
  	bool declares_32bit_typed_srv() const;
@@ -46,18 +46,18 @@ index 8d17985c..d48978dc 100644
  	bool shader_requires_feature(ShaderFeature feature) const;
  
 diff --git a/dxil_spirv_c.cpp b/dxil_spirv_c.cpp
-index ab5347ad..16371bce 100644
+index 1ef14c83..fc12e42b 100644
 --- a/dxil_spirv_c.cpp
 +++ b/dxil_spirv_c.cpp
-@@ -415,6 +415,7 @@ struct dxil_spv_converter_s
- 	bool is_multiview_compatible = false;
+@@ -428,6 +428,7 @@ struct dxil_spv_converter_s
+ 	bool can_feed_rasterizer = true;
  	bool declares_three_component_typed_srv = false;
  	bool declares_32bit_typed_srv = false;
 +	bool samples_with_gradients = false;
  	uint32_t workgroup_size[3] = {};
  	uint32_t patch_vertex_count = 0;
      uint32_t patch_location_offset = UINT32_MAX;
-@@ -844,6 +845,7 @@ dxil_spv_result dxil_spv_converter_run(dxil_spv_converter converter)
+@@ -879,6 +880,7 @@ dxil_spv_result dxil_spv_converter_run(dxil_spv_converter converter)
  	converter->is_multiview_compatible = dxil_converter.is_multiview_compatible();
  	converter->declares_three_component_typed_srv = dxil_converter.declares_three_component_typed_srv();
  	converter->declares_32bit_typed_srv = dxil_converter.declares_32bit_typed_srv();
@@ -65,7 +65,7 @@ index ab5347ad..16371bce 100644
  	dxil_converter.get_workgroup_dimensions(converter->workgroup_size[0],
  	                                        converter->workgroup_size[1],
  	                                        converter->workgroup_size[2]);
-@@ -1758,6 +1760,13 @@ dxil_spv_result dxil_spv_converter_declares_32bit_typed_srv(
+@@ -1812,6 +1814,13 @@ dxil_spv_result dxil_spv_converter_declares_32bit_typed_srv(
  	return DXIL_SPV_SUCCESS;
  }
  
@@ -80,10 +80,10 @@ index ab5347ad..16371bce 100644
  		dxil_spv_converter converter, dxil_spv_meta_descriptor meta,
  		dxil_spv_meta_descriptor_kind kind, unsigned desc_set, unsigned binding_or_push_index)
 diff --git a/dxil_spirv_c.h b/dxil_spirv_c.h
-index 9b33ca9e..15174011 100644
+index 0dba6740..852c631b 100644
 --- a/dxil_spirv_c.h
 +++ b/dxil_spirv_c.h
-@@ -1163,6 +1163,12 @@ DXIL_SPV_PUBLIC_API dxil_spv_result dxil_spv_converter_declares_three_component_
+@@ -1192,6 +1192,12 @@ DXIL_SPV_PUBLIC_API dxil_spv_result dxil_spv_converter_declares_three_component_
  DXIL_SPV_PUBLIC_API dxil_spv_result dxil_spv_converter_declares_32bit_typed_srv(
  	dxil_spv_converter converter, dxil_spv_bool *result);
  
@@ -97,10 +97,10 @@ index 9b33ca9e..15174011 100644
   * Attempts to analyze the DXIL for potential out of spec behavior that needs another pair of eyes.
   * Lifetime of string is only as long as converter is alive.
 diff --git a/opcodes/converter_impl.hpp b/opcodes/converter_impl.hpp
-index da395c47..61926c4e 100644
+index abfa26f0..c903d80a 100644
 --- a/opcodes/converter_impl.hpp
 +++ b/opcodes/converter_impl.hpp
-@@ -487,6 +487,9 @@ struct Converter::Impl
+@@ -507,6 +507,9 @@ struct Converter::Impl
  	// MetalSharp: a typed buffer SRV declared with three 32-bit components (Buffer<float3> and the like), which
  	// Metal has no texel format for: VKD3D-Proton keeps such shaders off Metal Shader Converter.
  	bool declares_three_component_typed_srv = false;
@@ -111,7 +111,7 @@ index da395c47..61926c4e 100644
  	void note_typed_srv_components(DXIL::ComponentType type, unsigned count);
  	UnorderedSet<const llvm::Value *> llvm_annotate_handle_lib_uses;
 diff --git a/opcodes/dxil/dxil_sampling.cpp b/opcodes/dxil/dxil_sampling.cpp
-index 98505cba..bf8fd237 100644
+index 53c9e336..9f6adeac 100644
 --- a/opcodes/dxil/dxil_sampling.cpp
 +++ b/opcodes/dxil/dxil_sampling.cpp
 @@ -694,6 +694,7 @@ static spv::Id sample_grad_is_lod_bias(Converter::Impl &impl, const llvm::CallIn
