@@ -1211,6 +1211,34 @@ static std::vector<Scene> base_scenes()
             }
             extras.add("us_per_list", (qpc_ms() - t) * 1000.0 / 40);
         } },
+        { "many_lists_batched", "40 command lists of 25 draws per frame, all loading and storing the same target, executed together", [] {
+            flat = create_pso({});
+            for (UINT i = 0; i < 40 * FRAMES_IN_FLIGHT; i++)
+                CHECK(p.device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&extra_allocs[i])));
+            for (int i = 0; i < 40; i++)
+            {
+                CHECK(p.device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, extra_allocs[i], nullptr, IID_PPV_ARGS(&extra_lists[i])));
+                CHECK(extra_lists[i]->Close());
+            }
+        }, [](UINT f) {
+            // What an engine that records a pass on many threads submits: every list sets the same target again.
+            ID3D12CommandList *lists[40];
+            for (UINT k = 0; k < 40; k++)
+            {
+                ID3D12GraphicsCommandList *l = extra_lists[k];
+                ID3D12CommandAllocator *a = extra_allocs[p.frame_index * 40 + k];
+                CHECK(a->Reset());
+                CHECK(l->Reset(a, nullptr));
+                auto h = rtv(p.frame_index);
+                l->OMSetRenderTargets(1, &h, FALSE, nullptr);
+                viewport(l);
+                set_quad_state(l, flat);
+                for (UINT i = 0; i < 25; i++) small_quad(l, k * 25 + i, f * 0.01f);
+                CHECK(l->Close());
+                lists[k] = l;
+            }
+            p.queue->ExecuteCommandLists(40, lists);
+        } },
         { "queries", "1000 timestamp queries and an occlusion query per draw, resolved per frame", [] {
             flat = create_pso({});
             D3D12_QUERY_HEAP_DESC qh = { D3D12_QUERY_HEAP_TYPE_TIMESTAMP, 1000 };
