@@ -85,7 +85,7 @@ DLLs from different lanes or build timestamps.
 
 ## Build DXVK
 
-DXVK is `dxvk/` in this repository: DXVK 3.1 on MoltenVK, with d7vk's ddraw, kept with its full history (it was
+DXVK is `dxvk/` in this repository: DXVK 3.2 on MoltenVK, with d7vk's ddraw, kept with its full history (it was
 metalsharp/DXVK-MacOS). `scripts/build-dxvk.sh` checks out its submodules, applies its dxbc-spirv patch once, and
 builds one lane:
 

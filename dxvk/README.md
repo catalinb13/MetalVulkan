@@ -1,8 +1,8 @@
 # DXVK-MacOS
 
-A maintained macOS/Wine fork of [Gcenx/DXVK-macOS](https://github.com/Gcenx/DXVK-macOS), refreshed onto upstream [DXVK v3.1.1](https://github.com/doitsujin/DXVK/releases/tag/v3.1.1).
+A maintained macOS/Wine fork of [Gcenx/DXVK-macOS](https://github.com/Gcenx/DXVK-macOS), refreshed onto upstream [DXVK v3.2.1](https://github.com/doitsujin/DXVK/releases/tag/v3.2.1).
 
-This fork brings Gcenx's MoltenVK compatibility work to DXVK 3.1 and its `dxbc-spirv` shader compiler. It also builds ARM64X DLLs for [MetalSharp Wine](https://github.com/metalsharp/MetalSharp-Wine) (arm64 Wine with FEX).
+This fork brings Gcenx's MoltenVK compatibility work to DXVK 3.2 and its `dxbc-spirv` shader compiler. It also builds ARM64X DLLs for [MetalSharp Wine](https://github.com/metalsharp/MetalSharp-Wine) (arm64 Wine with FEX).
 
 ## What's included
 
@@ -28,7 +28,7 @@ A `v*` tag builds a release (`.github/workflows/release.yml`) with four packages
 - `dxvk-macos-<tag>-x86_64`: `ddraw.dll`, `d3d8.dll`, `d3d9.dll`, `d3d10core.dll`, `d3d11.dll` and `dxgi.dll` for x86_64 Windows programs (`x86_64-windows`)
 - `dxvk-macos-<tag>-i386`: the same for 32-bit Windows programs (`i386-windows`)
 - `dxvk-macos-<tag>-arm64x`: the same as ARM64X for an arm64 Wine that runs x86_64 programs with FEX (MetalSharp Wine). x86_64 programs load them as ARM64EC from `x86_64-windows`, so DXVK itself runs natively.
-- `moltenvk-<tag>-universal`: the universal (arm64 + x86_64), ad-hoc signed `libMoltenVK.dylib` and `MoltenVK_icd.json`. It is built by [metalsharp/VKD3D-Proton-MacOS](https://github.com/metalsharp/VKD3D-Proton-MacOS)'s `scripts/fetch-sources.sh moltenvk` and `scripts/build-moltenvk.sh --externals` at the commit the workflow pins (`VKD3D_PROTON_MACOS_REV`). That is the same MoltenVK, with the same MoltenVK and SPIRV-Cross fixes, that VKD3D-Proton-MacOS ships and MetalSharp Wine runs. DXVK 3.1 needs those fixes on Metal:
+- `moltenvk-<tag>-universal`: the universal (arm64 + x86_64), ad-hoc signed `libMoltenVK.dylib` and `MoltenVK_icd.json`. It is built by [metalsharp/VKD3D-Proton-MacOS](https://github.com/metalsharp/VKD3D-Proton-MacOS)'s `scripts/fetch-sources.sh moltenvk` and `scripts/build-moltenvk.sh --externals` at the commit the workflow pins (`VKD3D_PROTON_MACOS_REV`). That is the same MoltenVK, with the same MoltenVK and SPIRV-Cross fixes, that VKD3D-Proton-MacOS ships and MetalSharp Wine runs. DXVK 3.2 needs those fixes on Metal:
   - workgroup sizes taken from `LocalSizeId`;
   - runtime-sized descriptor arrays;
   - compute shaders with groupshared memory;
@@ -46,9 +46,9 @@ The DXVK `dxgi.dll` is a D3D8/9/10/11 lane. VKD3D-Proton's D3D12 lane uses DXVK'
 - Git with recursive submodule support
 - For the x86_64 and i386 lanes, MinGW-w64 cross-compilers: `x86_64-w64-mingw32-gcc/g++` and `i686-w64-mingw32-gcc/g++`
 - For the ARM64X lane, [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) (20261020 or later), with the `arm64ec-w64-mingw32` target, on `PATH`
-- At run time: MoltenVK, from the release's `moltenvk` package or a VKD3D-Proton-MacOS build. Upstream MoltenVK lacks the fixes above, and DXVK 3.1 renders parts of games wrong or not at all with it.
+- At run time: MoltenVK, from the release's `moltenvk` package or a VKD3D-Proton-MacOS build. Upstream MoltenVK lacks the fixes above, and DXVK 3.2 renders parts of games wrong or not at all with it.
 
-DXVK 3.1 needs Vulkan 1.3, `VK_KHR_maintenance5`, `VK_KHR_maintenance6` and `VK_KHR_load_store_op_none`. The MoltenVK above reports them on Apple silicon.
+DXVK 3.2 needs Vulkan 1.3, `VK_KHR_maintenance5`, `VK_KHR_maintenance6` and `VK_KHR_load_store_op_none`. The MoltenVK above reports them on Apple silicon.
 
 ## Build from source
 
@@ -168,7 +168,7 @@ The log is `<game>_ddraw.log`. `tools/smoke/ddraw_run.sh` runs the D3D7/6/5/3 ch
 
 ## Provenance
 
-- Upstream DXVK: `v3.1.1` (`1e0f92318d6ec7b7286e050d9e24fd01a2d09c92`), merged up to master `0f5c295c66770895a68542ea9cee2c77ac7dfd9f` through d7vk
+- Upstream DXVK: `v3.2.1` (`83247ae03db742faee609d31619a86dcdbfe0a3e`)
 - d7vk (`src/ddraw` and its D3D9 changes): `devel` at `9fb6a2d50`
 - Upstream `dxbc-spirv`: the submodule's pinned commit (`git ls-tree HEAD subprojects/dxbc-spirv`)
 - MoltenVK and SPIRV-Cross: [metalsharp/VKD3D-Proton-MacOS](https://github.com/metalsharp/VKD3D-Proton-MacOS) (`patches/moltenvk`, `patches/spirv-cross`)
