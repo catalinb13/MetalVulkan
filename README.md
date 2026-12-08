@@ -108,7 +108,7 @@ Converter, ExecuteIndirect and presentation.
 
 ```bash
 git clone https://github.com/metalsharp/MetalVulkan.git
-cd vkd3d-proton-macos
+cd MetalVulkan
 scripts/fetch-sources.sh   # VKD3D-Proton, MoltenVK, NVAPI and DXC with their patches; DXVK's submodules
 make tools                 # check the host and the toolchain (docs/requirements.md)
 make vkd3d                 # d3d12.dll and d3d12core.dll
@@ -134,16 +134,14 @@ artifacts/      builds, staging and evidence
 
 ## Documentation
 
-[docs/README.md](docs/README.md) is the index. The guides:
-[install](docs/install.md) ·
-[runtime](docs/runtime.md) ·
-[requirements](docs/requirements.md) ·
-[development](docs/Development.md) ·
-[features](docs/features.md) ·
-[validation](docs/validation.md) ·
-[tracing](docs/tracing.md) ·
-[release](docs/release.md) ·
-[final state](docs/Final.md)
+[docs/README.md](docs/README.md) is the index.
+
+| | Guides |
+| --- | --- |
+| Using it | [install](docs/install.md) · [runtime and switches](docs/runtime.md) · [features](docs/features.md) · [tracing](docs/tracing.md) |
+| Building and releasing | [requirements](docs/requirements.md) · [development](docs/Development.md) · [validation](docs/validation.md) · [release](docs/release.md) |
+| Shader conversion | [Metal Shader Converter](docs/metal-shader-converter.md) · [feature coverage](docs/msc-feature-coverage.md) · [geometry and tessellation emulation](docs/msc-geometry-emulation.md) |
+| History | [v1.0 final state](docs/Final.md) · [the ARM64X rebuild](docs/metalsharp-wine-arm64x.md) |
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
 
@@ -151,7 +149,8 @@ artifacts/      builds, staging and evidence
 
 This repository's own code, scripts and documentation are licensed under the
 [GNU Affero General Public License v3.0](LICENSE). The projects it builds keep their own licenses, and so do this
-repository's changes to them: in `patches/`, and `dxvk/`, which is DXVK's zlib license ([dxvk/LICENSE](dxvk/LICENSE)). Each release package carries the licenses of what it contains:
+repository's changes to them: in `patches/`, and `dxvk/`, which is DXVK's zlib license
+([dxvk/LICENSE](dxvk/LICENSE)). Each release package carries the licenses of what it contains:
 
 | Component | In the release | License | License file |
 | --- | --- | --- | --- |

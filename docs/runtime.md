@@ -3,11 +3,25 @@
 How the runtime compiles pipelines, runs ExecuteIndirect, presents and converts shaders, and the environment variables
 that change each. Every switch below is optional: the defaults are what the runtime is tested with.
 
+- [Configuration files](#configuration-files)
+- [MetalFX and DLSS](#metalfx-and-dlss)
+- [Pipeline compilation](#pipeline-compilation)
+- [Caches and recovery](#caches-and-recovery)
+- [Memory budget](#memory-budget)
+- [Metal Shader Converter](#metal-shader-converter)
+- [ExecuteIndirect and indirect draws](#executeindirect-and-indirect-draws)
+- [Command encoding](#command-encoding)
+- [Presentation](#presentation)
+- [Reported features](#reported-features)
+- [CPU paths on Apple Silicon](#cpu-paths-on-apple-silicon)
+
 ## Configuration files
 
 The arm64 package ships `vkd3d.conf` and `dxvk.conf`. The installer copies them into `<prefix>/vkd3d-proton-macos/`
 (a reinstall keeps your edits), and `env.sh` points `VKD3D_CONFIG_FILE` and `DXVK_CONFIG_FILE` at them. MetalSharp
 writes its own; other Wines use these. A path in either variable may be a Unix path or a Windows one (`Z:/...`).
+
+## MetalFX and DLSS
 
 ### MetalFX upscaling
 
@@ -25,7 +39,18 @@ that DXGI shows an NVIDIA GPU: uncomment the `dxgi.customVendorId = 10de` lines 
 Ray Reconstruction and Frame Generation need the game to ship `nvngx_dlssd.dll` and `nvngx_dlssg.dll`, as on Windows.
 Frame Generation needs macOS 27.
 
+### MetalFX switches
+
+MetalFX's temporal scaler is made without stopping the queue.
+
+| Variable | Effect |
+| --- | --- |
+| `MVK_CONFIG_METALFX_SYNCHRONOUS_INIT=1` | Wait for MetalFX's temporal scaler to be made. |
+| `MVK_CONFIG_METALFX_OUTPUT_MOTION=1` | Let MetalFX take output-resolution motion vectors itself (macOS 27), instead of a downscale pass. |
+
 ## Pipeline compilation
+
+### In MoltenVK
 
 Creating a pipeline returns once its shaders are converted. Metal compiles it meanwhile, started from the creating
 thread and finished by its completion handler, so no thread waits for it; the first draw or dispatch that uses the
@@ -37,6 +62,8 @@ pipeline waits if it isn't done.
 | `MVK_CONFIG_PARALLEL_STAGE_COMPILE=0` | Compile a pipeline's fragment shader after its vertex shader, instead of alongside it on one of MoltenVK's stage compile threads (2 to 8, half the CPU cores). A fragment shader no thread has started yet when the pipeline needs it compiles on the creating thread. |
 | `MVK_CONFIG_SHOULD_MAXIMIZE_CONCURRENT_COMPILATION=0` | Don't have Metal compile with as many threads as the machine has (the default). |
 | `MVK_CONFIG_PIPELINE_COMPILE_WAIT_LIMIT=s` | How long a draw or dispatch waits for its pipeline's compile before it is skipped (default 30 s; `0` waits for ever). Waits are logged at 2 and 10 s and counted, with a summary at exit. |
+
+### DXVK pipeline replay
 
 DXVK builds each pipeline at its first draw or dispatch, as MoltenVK has no graphics pipeline libraries. It records
 those pipelines (their shaders' names and their state) in `<exe>.dxvk.replay`, beside its shader cache, and on later
@@ -54,8 +81,8 @@ MoltenVK keeps each game's pipeline cache (`<app>-<key>.mvkpc`), Metal binary ar
 (`<app>.msc/`) in `~/Library/Caches/MoltenVK`. The pipeline cache ends with a checksum and is written through
 `F_FULLFSYNC` before it replaces the old one; one that fails its checksum is renamed `.damaged` and rebuilt. Once a
 launch, in the background, pipeline caches of other MoltenVK builds unused for 3 days and binary archives of other
-macOS builds are removed, and `<app>.msc/` is cut back
-to 384 MB when it passes 512 MB, the files used longest ago first.
+macOS builds are removed, and `<app>.msc/` is cut back to 384 MB when it passes 512 MB, the files used longest ago
+first.
 
 A shader still converting when the process died twice is converted no more: its pipelines use SPIR-V from then on
 (listed in `<app>.msc-deny`). If three launches in a row end before presenting 300 frames, without reaching `exit()`,
@@ -94,23 +121,33 @@ depth-bounds snapshots are kept.
 Apple's Metal Shader Converter turns DXIL and DXBC shaders straight into Metal libraries for most pipelines (compute;
 vertex, mesh, amplification and pixel), skipping SPIR-V and Metal source.
 
+### What is converted
+
 Tessellation pipelines of DXIL shaders run in the converter's emulation: a mesh pipeline whose object stage runs the
 vertex and hull shaders and whose mesh stage runs the tessellator and the domain shader, so a tessellated draw no
 longer ends the render pass for compute passes. Isolines, DXBC tessellation and ExecuteIndirect with such a PSO use
 SPIR-V.
 
+### What stays on SPIR-V
+
 These stay on SPIR-V: geometry shaders, tessellation with a geometry shader, stream output, logic operations,
 conservative rasterization, the depth bounds test, view instancing, ray queries, 64-bit atomics, barycentrics,
 residency feedback, min/max sampler filtering, and three-component 32-bit typed buffers.
+
+### How a shader is routed
 
 VKD3D-Proton decides whether a DXIL compute shader goes to the converter from a scan of its DXIL, without compiling it
 to SPIR-V. It compiles the SPIR-V only for a shader the converter turns down, or when a converted pipeline needs its
 SPIR-V pipeline (ExecuteIndirect, or a view or sampler the converter would read wrongly). Graphics shaders still compile
 to SPIR-V first.
 
+### Disk cache
+
 Converted shaders are kept on disk beside MoltenVK's pipeline cache (`<app>.msc/`, one file each), so a relaunch
 converts none of them again, even after a macOS update. The converter targets the GPU's Apple family and the running
 macOS.
+
+### Converter switches
 
 | Variable | Effect |
 | --- | --- |
@@ -139,27 +176,31 @@ macOS.
 | `MVK_CONFIG_INDIRECT_COUNT_ICB_MIN_DRAWS` | The same threshold for count-buffer draws (default 25; `0` turns it off). |
 | `MVK_CONFIG_DGC_HOIST=0` | Run ExecuteIndirect's kernels in place, ending the render pass. |
 
-## Command encoding and MetalFX
+## Command encoding
+
+### Where command lists are encoded
 
 Command lists encode into Metal at submission, on the queue's own thread, so the submitting thread keeps going.
-They can instead encode when their recording ends, on the thread that recorded them. MetalFX's temporal scaler is made
-without stopping the queue.
+They can instead encode when their recording ends, on the thread that recorded them.
 
 | Variable | Effect |
 | --- | --- |
 | `MVK_CONFIG_PREFILL_METAL_COMMAND_BUFFERS=1` | Encode command lists when their recording ends (at most half the queue's Metal command buffers held so). |
-| `MVK_CONFIG_METALFX_SYNCHRONOUS_INIT=1` | Wait for MetalFX's temporal scaler to be made. |
-| `MVK_CONFIG_METALFX_OUTPUT_MOTION=1` | Let MetalFX take output-resolution motion vectors itself (macOS 27), instead of a downscale pass. |
 
-Small submissions share Metal command buffers and render passes. A submission that finds another queued behind it
-leaves its Metal command buffer open for that one, so an engine that executes each command list on its own pays for
-one Metal command buffer per group and not per list; with ray tracing on
-(`MVK_CONFIG_ENABLE_EXPERIMENTAL_RAY_TRACING=1`) every submission keeps its own. Within a submission, a command list
-that ends in a rendering which stores its targets hands its Metal render pass to the next list when that one begins by
-loading the same targets. A `ResolveSubresource`
-that directly follows the rendering into its multisampled source, into a destination already in `RESOLVE_DEST`, is
-done by that render pass as it stores the target, with no pass of its own. Runs of single dispatches separated by UAV
-barriers go into serial compute encoders, which need no barrier between dispatches.
+### Shared command buffers and render passes
+
+Small submissions share Metal command buffers and render passes:
+
+- **Submissions.** A submission that finds another queued behind it leaves its Metal command buffer open for that
+  one, so an engine that executes each command list on its own pays for one Metal command buffer per group and not
+  per list. With ray tracing on (`MVK_CONFIG_ENABLE_EXPERIMENTAL_RAY_TRACING=1`) every submission keeps its own.
+- **Render passes.** Within a submission, a command list that ends in a rendering which stores its targets hands its
+  Metal render pass to the next list when that one begins by loading the same targets.
+- **Resolves.** A `ResolveSubresource` that directly follows the rendering into its multisampled source, into a
+  destination already in `RESOLVE_DEST`, is done by that render pass as it stores the target, with no pass of its
+  own.
+- **Dispatches.** Runs of single dispatches separated by UAV barriers go into serial compute encoders, which need no
+  barrier between dispatches.
 
 | Variable | Effect |
 | --- | --- |
@@ -178,7 +219,8 @@ so a game capped at half or a third of the refresh rate stays capped.
 
 ## Reported features
 
-Two options leave out features that run slowly here, for games that pick a faster path without them:
+The first two leave out features that run slowly here, for games that pick a faster path without them. The other
+two turn ray tracing on and test the Metal 3 paths:
 
 | Variable | Effect |
 | --- | --- |

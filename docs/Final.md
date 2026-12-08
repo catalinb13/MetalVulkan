@@ -220,7 +220,7 @@ locally before it can run:
 
 ```bash
 sudo xcodebuild -license accept
-XCODE16_DEVELOPER_DIR=/Users/averyfelts/Downloads/Xcode.app/Contents/Developer make metal3
+XCODE16_DEVELOPER_DIR=/path/to/Xcode16.app/Contents/Developer make metal3
 ```
 
 Compilation against Xcode 16 and functional execution on an actual macOS 14
