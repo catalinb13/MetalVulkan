@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build DXVK (dxvk/: DXVK 3.1 on MoltenVK, with d7vk's ddraw) for one lane:
+# Build DXVK (dxvk/: DXVK 3.2 on MoltenVK, with d7vk's ddraw) for one lane:
 #   x86_64  x86_64 Windows programs, x86_64-windows        (artifacts/build/dxvk)
 #   i386    32-bit programs, i386-windows                   (artifacts/build/dxvk-i386)
 #   arm64x  ARM64X, for an arm64 Wine that runs x86_64 programs with FEX (MetalSharp Wine): one DLL with ARM64 code

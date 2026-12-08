@@ -121,7 +121,7 @@ and `d3d12core.dll` from different builds.
 
 ```text
 Makefile        build, probe, package and documentation targets
-dxvk/           DXVK 3.1 on MoltenVK, with d7vk's ddraw (formerly metalsharp/DXVK-MacOS)
+dxvk/           DXVK 3.2 on MoltenVK, with d7vk's ddraw (formerly metalsharp/DXVK-MacOS)
 docs/           guides, and dated evidence
 install/        installers: any Wine or CrossOver bottle (install-metalvulkan.sh), and x86_64 and arm64 prefixes
 patches/        this project's changes to VKD3D-Proton, dxil-spirv, MoltenVK, SPIRV-Cross and DXC
