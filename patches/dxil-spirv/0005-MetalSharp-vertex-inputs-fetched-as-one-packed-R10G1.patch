@@ -1,7 +1,7 @@
-From b9b2c6689d2e073f674d8436d900c561689f8505 Mon Sep 17 00:00:00 2001
+From f6d00e51bae3856319fbe34e227fabfa23b81a04 Mon Sep 17 00:00:00 2001
 From: Avery Felts <averyfelts@aol.com>
 Date: Fri, 6 Nov 2026 09:01:15 -0700
-Subject: [PATCH 06/10] MetalSharp: vertex inputs fetched as one packed
+Subject: [PATCH 05/10] MetalSharp: vertex inputs fetched as one packed
  R10G10B10A2_UINT word
 
 Metal has no unnormalized 10:10:10:2 vertex format. The vertex input remapper can
@@ -19,10 +19,10 @@ declared as a scalar uint and LoadInput unpacks the component:
  6 files changed, 114 insertions(+), 7 deletions(-)
 
 diff --git a/dxil_converter.cpp b/dxil_converter.cpp
-index 89a4f995..0ed57544 100644
+index 9624543b..97ebe7eb 100644
 --- a/dxil_converter.cpp
 +++ b/dxil_converter.cpp
-@@ -5801,6 +5801,30 @@ bool Converter::Impl::emit_stage_input_variables()
+@@ -5984,6 +5984,30 @@ bool Converter::Impl::emit_stage_input_variables()
  			variable_name += dxil_spv::to_string(semantic_index);
  		}
  
@@ -53,7 +53,7 @@ index 89a4f995..0ed57544 100644
  		spv::Id variable_id = create_variable(masked_input ? spv::StorageClassPrivate : spv::StorageClassInput, type_id,
  		                                      variable_name.c_str());
  		input_elements_meta[element_id] = { variable_id, actual_element_type, system_value != DXIL::Semantic::User ? start_row : 0, system_value };
-@@ -5834,18 +5858,12 @@ bool Converter::Impl::emit_stage_input_variables()
+@@ -6017,18 +6041,12 @@ bool Converter::Impl::emit_stage_input_variables()
  			if (execution_model == spv::ExecutionModelFragment)
  				emit_interpolation_decorations(variable_id, interpolation);
  
@@ -74,10 +74,10 @@ index 89a4f995..0ed57544 100644
  					return false;
  			}
 diff --git a/dxil_converter.hpp b/dxil_converter.hpp
-index 1f8a8b1d..8d17985c 100644
+index 8d480574..1016fa27 100644
 --- a/dxil_converter.hpp
 +++ b/dxil_converter.hpp
-@@ -178,6 +178,8 @@ enum VulkanStageIoFlagBits
+@@ -187,6 +187,8 @@ enum VulkanStageIoFlagBits
  {
  	STAGE_IO_NONE = 0u,
  	STAGE_IO_PER_PRIMITIVE = 0x1u,
@@ -87,10 +87,10 @@ index 1f8a8b1d..8d17985c 100644
  
  using VulkanStageIoFlags = unsigned;
 diff --git a/dxil_spirv_c.cpp b/dxil_spirv_c.cpp
-index bc7a178e..ab5347ad 100644
+index 3b9f6cf2..1ef14c83 100644
 --- a/dxil_spirv_c.cpp
 +++ b/dxil_spirv_c.cpp
-@@ -225,6 +225,8 @@ struct Remapper : ResourceRemappingInterface
+@@ -237,6 +237,8 @@ struct Remapper : ResourceRemappingInterface
  			{
  				vk_input.location = c_vk_input.location;
  				vk_input.component = 0;
@@ -100,7 +100,7 @@ index bc7a178e..ab5347ad 100644
  			}
  			else
 diff --git a/dxil_spirv_c.h b/dxil_spirv_c.h
-index 27a64c78..9b33ca9e 100644
+index 6b9b90cd..0dba6740 100644
 --- a/dxil_spirv_c.h
 +++ b/dxil_spirv_c.h
 @@ -103,9 +103,21 @@ typedef struct dxil_spv_d3d_vertex_input
@@ -126,10 +126,10 @@ index 27a64c78..9b33ca9e 100644
  typedef dxil_spv_bool (*dxil_spv_vertex_input_remapper_cb)(void *userdata, const dxil_spv_d3d_vertex_input *d3d_input,
                                                             dxil_spv_vulkan_vertex_input *vulkan_input);
 diff --git a/opcodes/converter_impl.hpp b/opcodes/converter_impl.hpp
-index 6be1e584..da395c47 100644
+index add05225..abfa26f0 100644
 --- a/opcodes/converter_impl.hpp
 +++ b/opcodes/converter_impl.hpp
-@@ -326,6 +326,8 @@ struct Converter::Impl
+@@ -342,6 +342,8 @@ struct Converter::Impl
  	UnorderedSet<const llvm::Value *> llvm_values_using_update_counter;
  	UnorderedMap<const llvm::Value *, spv::Id> llvm_value_actual_type;
  	UnorderedSet<uint32_t> llvm_attribute_at_vertex_indices;
@@ -139,7 +139,7 @@ index 6be1e584..da395c47 100644
  	AGSState ags;
  	NVAPIState nvapi;
 diff --git a/opcodes/dxil/dxil_resources.cpp b/opcodes/dxil/dxil_resources.cpp
-index 018f4d0d..47b67977 100644
+index 4e5ef561..9461256c 100644
 --- a/opcodes/dxil/dxil_resources.cpp
 +++ b/opcodes/dxil/dxil_resources.cpp
 @@ -163,6 +163,74 @@ static bool emit_amd_bary_coord_load(Converter::Impl &impl, const llvm::CallInst

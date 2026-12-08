@@ -13725,6 +13725,137 @@ float4 ps() : SV_Target { return color; }
     return true;
 }
 
+// ResolveSubresource right after the rendering into its source, with the destination already in RESOLVE_DEST: the
+// MoltenVK lane resolves as the render pass stores the target, with no pass of its own. The result must be what a
+// resolve gives whose destination is only transitioned after the rendering (which takes a pass of its own), and the
+// target must keep its samples: a second rendering loads them, draws over a part and resolves again.
+static bool test_msaa_resolve_after_pass()
+{
+    static const char *src = R"(
+cbuffer C : register(b0) { float4 color; };
+float4 vs(uint id : SV_VertexID) : SV_Position
+{
+    // A triangle over the lower-left half of the target (through the corners).
+    static const float2 p[3] = { float2(-1, -1), float2(1, -1), float2(-1, 1) };
+    return float4(p[id], 0.5, 1);
+}
+float4 ps() : SV_Target { return color; }
+)";
+    std::vector<char> vs = compile_dxc(src, "vs", "vs_6_0"), ps = compile_dxc(src, "ps", "ps_6_0");
+    if (vs.empty() || ps.empty())
+        return false;
+    D3D12_ROOT_PARAMETER rp = {};
+    rp.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+    rp.Constants.Num32BitValues = 4;
+    rp.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    D3D12_ROOT_SIGNATURE_DESC rsd = { 1, &rp };
+    ID3D12RootSignature *rs = create_root_signature(rsd);
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC pd = {};
+    pd.pRootSignature = rs;
+    pd.VS = { vs.data(), vs.size() };
+    pd.PS = { ps.data(), ps.size() };
+    pd.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    pd.SampleMask = ~0u;
+    pd.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    pd.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+    pd.RasterizerState.DepthClipEnable = TRUE;
+    pd.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    pd.NumRenderTargets = 1;
+    pd.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+    pd.SampleDesc.Count = 4;
+    ID3D12PipelineState *pso = nullptr;
+    CHECK_HR(g.device->CreateGraphicsPipelineState(&pd, IID_PPV_ARGS(&pso)));
+
+    const UINT W = 8, H = 8;
+    D3D12_HEAP_PROPERTIES hp = { D3D12_HEAP_TYPE_DEFAULT };
+    D3D12_RESOURCE_DESC td = {};
+    td.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    td.Width = W; td.Height = H; td.DepthOrArraySize = 1; td.MipLevels = 1;
+    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    td.SampleDesc.Count = 4;
+    td.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+    ID3D12Resource *msaa = nullptr, *resolved[3] = {};
+    CHECK_HR(g.device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, D3D12_RESOURCE_STATE_RENDER_TARGET, nullptr, IID_PPV_ARGS(&msaa)));
+    td.SampleDesc.Count = 1;
+    td.Flags = D3D12_RESOURCE_FLAG_NONE;
+    // 0 and 2 wait in RESOLVE_DEST; 1 is transitioned between the rendering and its resolve.
+    for (UINT i = 0; i < 3; i++)
+        CHECK_HR(g.device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td,
+                i == 1 ? D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE : D3D12_RESOURCE_STATE_RESOLVE_DEST, nullptr, IID_PPV_ARGS(&resolved[i])));
+    D3D12_DESCRIPTOR_HEAP_DESC hd = { D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 1 };
+    ID3D12DescriptorHeap *rtv_heap = nullptr;
+    CHECK_HR(g.device->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&rtv_heap)));
+    D3D12_CPU_DESCRIPTOR_HANDLE rtv = rtv_heap->GetCPUDescriptorHandleForHeapStart();
+    g.device->CreateRenderTargetView(msaa, nullptr, rtv);
+
+    float clear[4] = { 0, 0, 0, 1 };
+    D3D12_VIEWPORT vp = { 0, 0, (float)W, (float)H, 0, 1 };
+    D3D12_RECT full = { 0, 0, (LONG)W, (LONG)H }, left = { 0, 0, (LONG)W / 2, (LONG)H };
+    auto draw = [&](const float *color, const D3D12_RECT &sc) {
+        g.list->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
+        g.list->RSSetViewports(1, &vp);
+        g.list->RSSetScissorRects(1, &sc);
+        g.list->SetGraphicsRootSignature(rs);
+        g.list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        g.list->SetPipelineState(pso);
+        g.list->SetGraphicsRoot32BitConstants(0, 4, color, 0);
+        g.list->DrawInstanced(3, 1, 0, 0);
+    };
+    // Blue over the lower-left half; resolved to 0 (no pass of its own) and to 1 (a pass of its own).
+    const float blue[4] = { 0, 0, 1, 1 }, green[4] = { 0, 1, 0, 1 };
+    g.list->ClearRenderTargetView(rtv, clear, 0, nullptr);
+    draw(blue, full);
+    transition(msaa, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_RESOLVE_SOURCE);
+    g.list->ResolveSubresource(resolved[0], 0, msaa, 0, DXGI_FORMAT_R8G8B8A8_UNORM);
+    transition(resolved[1], D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RESOLVE_DEST);
+    g.list->ResolveSubresource(resolved[1], 0, msaa, 0, DXGI_FORMAT_R8G8B8A8_UNORM);
+    // Green over the left half of the triangle, on the samples the target kept; resolved to 2.
+    transition(msaa, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    draw(green, left);
+    transition(msaa, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_RESOLVE_SOURCE);
+    g.list->ResolveSubresource(resolved[2], 0, msaa, 0, DXGI_FORMAT_R8G8B8A8_UNORM);
+    ID3D12Resource *rb[3] = {};
+    for (UINT i = 0; i < 3; i++)
+    {
+        rb[i] = create_buffer(256 * H, D3D12_HEAP_TYPE_READBACK);
+        transition(resolved[i], D3D12_RESOURCE_STATE_RESOLVE_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        D3D12_TEXTURE_COPY_LOCATION dst = {}, srcl = {};
+        dst.pResource = rb[i];
+        dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+        dst.PlacedFootprint.Footprint = { DXGI_FORMAT_R8G8B8A8_UNORM, W, H, 1, 256 };
+        srcl.pResource = resolved[i];
+        srcl.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        g.list->CopyTextureRegion(&dst, 0, 0, 0, &srcl, nullptr);
+    }
+    if (!execute_and_wait())
+        return false;
+    const uint32_t *px[3] = {};
+    D3D12_RANGE range = { 0, 256 * H };
+    for (UINT i = 0; i < 3; i++)
+        rb[i]->Map(0, &range, (void **)&px[i]);
+    // The hypotenuse runs from the top-left to the bottom-right corner: below it the color, above black, and on
+    // the diagonal pixels a resolved mix.
+    auto at = [&](UINT i, UINT x, UINT y) { return px[i][y * 64 + x]; };
+    EXPECT(at(0, 0, H - 1) == 0xffff0000, "covered pixel 0x%08x, want blue 0xffff0000", at(0, 0, H - 1));
+    EXPECT(at(0, W - 1, 0) == 0xff000000, "uncovered pixel 0x%08x, want black", at(0, W - 1, 0));
+    uint32_t edge = at(0, 5, 5), edge_blue = (edge >> 16) & 0xff;
+    EXPECT(edge_blue > 0 && edge_blue < 255 && (edge & 0xffff) == 0, "edge pixel 0x%08x, want a partial blue", edge);
+    UINT differing = 0;
+    for (UINT y = 0; y < H; y++)
+        for (UINT x = 0; x < W; x++)
+            differing += at(0, x, y) != at(1, x, y);
+    EXPECT(differing == 0, "%u pixels differ between the resolve after the pass and the resolve on its own", differing);
+    EXPECT(at(2, 0, H - 1) == 0xff00ff00, "covered left pixel 0x%08x, want green 0xff00ff00", at(2, 0, H - 1));
+    EXPECT(at(2, 5, H - 1) == 0xffff0000, "covered right pixel 0x%08x, want blue (the samples kept)", at(2, 5, H - 1));
+    EXPECT(at(2, 5, 5) == edge, "right edge pixel 0x%08x, want the first resolve's 0x%08x", at(2, 5, 5), edge);
+    uint32_t edge2 = at(2, 2, 2), edge2_green = (edge2 >> 8) & 0xff;
+    EXPECT(edge2_green > 0 && edge2_green < 255 && (edge2 & 0xff00ff) == 0, "left edge pixel 0x%08x, want a partial green", edge2);
+    EXPECT(at(2, W - 1, 0) == 0xff000000, "uncovered pixel 0x%08x after the second pass, want black", at(2, W - 1, 0));
+    for (UINT i = 0; i < 3; i++) { rb[i]->Release(); resolved[i]->Release(); }
+    rtv_heap->Release(); msaa->Release(); pso->Release(); rs->Release();
+    return true;
+}
+
 // Static samplers pick mip levels: a 2-mip texture (mip 0 blue, mip 1 white) sampled at level 1 in a compute shader
 // (SampleLevel) and a pixel shader (SampleLevel, and Sample over a quad half its size, which derives level 1). Metal
 // Shader Converter's static samplers read level 0 only.
@@ -15766,6 +15897,7 @@ static const Test tests[] = {
     { "uav_float_conversion", test_uav_float_conversion },
     { "uav_float_conversion_dxbc", test_uav_float_conversion_dxbc },
     { "msaa_depth_stencil", test_msaa_depth_stencil },
+    { "msaa_resolve_after_pass", test_msaa_resolve_after_pass },
     { "textures", test_textures },
     { "static_sampler_lod", test_static_sampler_lod },
     { "queues", test_queues },

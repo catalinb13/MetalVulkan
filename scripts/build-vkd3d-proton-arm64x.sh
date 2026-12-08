@@ -47,7 +47,7 @@ c = 'arm64ec-w64-mingw32-clang'
 cpp = 'arm64ec-w64-mingw32-clang++'
 ar = 'llvm-ar'
 strip = 'llvm-strip'
-windres = 'llvm-windres'
+windres = 'arm64ec-w64-mingw32-windres'
 widl = 'arm64ec-w64-mingw32-widl'
 
 [built-in options]

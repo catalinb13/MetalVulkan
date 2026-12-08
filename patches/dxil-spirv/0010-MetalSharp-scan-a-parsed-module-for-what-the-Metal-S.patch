@@ -1,8 +1,8 @@
-From 84476df072f9993b9528c4e22ae23df158e3f301 Mon Sep 17 00:00:00 2001
+From 7514fb4cee106e1fd4fbed73d7820357457b37ea Mon Sep 17 00:00:00 2001
 From: Avery Felts <averyfelts@aol.com>
 Date: Sat, 5 Dec 2026 21:04:02 -0700
-Subject: [PATCH] MetalSharp: scan a parsed module for what the Metal Shader
- Converter bridge decides by
+Subject: [PATCH 10/10] MetalSharp: scan a parsed module for what the Metal
+ Shader Converter bridge decides by
 
 dxil_spv_parsed_blob_scan_metalsharp() reports, without converting the module, the
 typed buffer SRVs, gradient and explicit LOD samples, 64-bit atomics, residency
@@ -15,13 +15,13 @@ conversion wouldn't report, never the other way round.
  2 files changed, 316 insertions(+)
 
 diff --git a/dxil_spirv_c.cpp b/dxil_spirv_c.cpp
-index 3b0fd57a..16d6a1f2 100644
+index c03f0b9d..053e22a2 100644
 --- a/dxil_spirv_c.cpp
 +++ b/dxil_spirv_c.cpp
-@@ -31,6 +31,10 @@
- #include "llvm_bitcode_parser.hpp"
+@@ -32,6 +32,10 @@
  #include "logging.hpp"
  #include "spirv_module.hpp"
+ #include "opcodes/converter_impl.hpp"
 +#include "opcodes/opcodes.hpp"
 +#ifdef HAVE_LLVMBC
 +#include "function.hpp"
@@ -29,7 +29,7 @@ index 3b0fd57a..16d6a1f2 100644
  #include <string.h>
  #include <new>
  
-@@ -1776,6 +1780,288 @@ dxil_spv_result dxil_spv_converter_samples_with_explicit_lod(
+@@ -1830,6 +1834,288 @@ dxil_spv_result dxil_spv_converter_samples_with_explicit_lod(
  	return DXIL_SPV_SUCCESS;
  }
  
@@ -319,10 +319,10 @@ index 3b0fd57a..16d6a1f2 100644
  		dxil_spv_converter converter, dxil_spv_meta_descriptor meta,
  		dxil_spv_meta_descriptor_kind kind, unsigned desc_set, unsigned binding_or_push_index)
 diff --git a/dxil_spirv_c.h b/dxil_spirv_c.h
-index fa06c2c3..aaf85c38 100644
+index b8101697..61c3947d 100644
 --- a/dxil_spirv_c.h
 +++ b/dxil_spirv_c.h
-@@ -1175,6 +1175,36 @@ DXIL_SPV_PUBLIC_API dxil_spv_result dxil_spv_converter_samples_with_gradients(
+@@ -1204,6 +1204,36 @@ DXIL_SPV_PUBLIC_API dxil_spv_result dxil_spv_converter_samples_with_gradients(
  DXIL_SPV_PUBLIC_API dxil_spv_result dxil_spv_converter_samples_with_explicit_lod(
  	dxil_spv_converter converter, dxil_spv_bool *result);
  

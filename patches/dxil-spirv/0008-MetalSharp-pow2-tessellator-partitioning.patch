@@ -1,7 +1,7 @@
-From cabbb3bec85c2914e05bec16a02b7de99541b8a6 Mon Sep 17 00:00:00 2001
+From ad0536008e81f72c4fddd6bd84a650ac4dbce025 Mon Sep 17 00:00:00 2001
 From: Avery Felts <averyfelts@aol.com>
 Date: Fri, 6 Nov 2026 09:57:00 -0700
-Subject: [PATCH 09/10] MetalSharp: pow2 tessellator partitioning
+Subject: [PATCH 08/10] MetalSharp: pow2 tessellator partitioning
 
 SPIR-V has no pow2 spacing, and pow2 hull shaders tessellated as integer ones (a
 factor of 5 gave 5 segments, not 8). Patch constant stores of the tess factors now
@@ -16,7 +16,7 @@ adapter finds the declaration in the shader's tokens.
  4 files changed, 75 insertions(+), 4 deletions(-)
 
 diff --git a/bc/module_dxbc_ir.cpp b/bc/module_dxbc_ir.cpp
-index 6b2614e4..ac43e2bb 100644
+index a176022b..83b83ee4 100644
 --- a/bc/module_dxbc_ir.cpp
 +++ b/bc/module_dxbc_ir.cpp
 @@ -37,6 +37,8 @@
@@ -103,10 +103,10 @@ index 6b2614e4..ac43e2bb 100644
  
  }
 diff --git a/dxil_converter.cpp b/dxil_converter.cpp
-index 938ee5b4..e8e66f3b 100644
+index ec99ab38..2f8e6df7 100644
 --- a/dxil_converter.cpp
 +++ b/dxil_converter.cpp
-@@ -7193,7 +7193,8 @@ bool Converter::Impl::emit_execution_modes_hull()
+@@ -7384,7 +7384,8 @@ bool Converter::Impl::emit_execution_modes_hull()
  			break;
  
  		case DXIL::TessellatorPartitioning::Pow2:
@@ -117,10 +117,10 @@ index 938ee5b4..e8e66f3b 100644
  			break;
  
 diff --git a/opcodes/converter_impl.hpp b/opcodes/converter_impl.hpp
-index 7044978c..716e5af7 100644
+index 3f0b6857..396d70fd 100644
 --- a/opcodes/converter_impl.hpp
 +++ b/opcodes/converter_impl.hpp
-@@ -394,6 +394,9 @@ struct Converter::Impl
+@@ -412,6 +412,9 @@ struct Converter::Impl
  		bool per_sample_shading = false;
  		bool waveops_include_helper_lanes = false;
  		bool needs_quad_derivatives = false;

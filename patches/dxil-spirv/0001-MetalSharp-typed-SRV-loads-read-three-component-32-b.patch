@@ -1,7 +1,7 @@
-From a0ef8c4276223f3d94dae133dab3118c15100b80 Mon Sep 17 00:00:00 2001
+From 89485d7f90d3b4817dd964b498452d4d82975b3e Mon Sep 17 00:00:00 2001
 From: Avery Felts <averyfelts@Averys-MacBook-Air.local>
 Date: Mon, 2 Nov 2026 23:58:43 -0700
-Subject: [PATCH 02/10] MetalSharp: typed SRV loads read three-component 32-bit
+Subject: [PATCH 01/10] MetalSharp: typed SRV loads read three-component 32-bit
  views as three single-component texels where the offset buffer says so (bit
  31 of the size)
 
@@ -11,7 +11,7 @@ Subject: [PATCH 02/10] MetalSharp: typed SRV loads read three-component 32-bit
  2 files changed, 100 insertions(+), 8 deletions(-)
 
 diff --git a/opcodes/dxil/dxil_buffer.cpp b/opcodes/dxil/dxil_buffer.cpp
-index db9d8ac6..dd4f4cbe 100644
+index 4ae32f08..089f53b1 100644
 --- a/opcodes/dxil/dxil_buffer.cpp
 +++ b/opcodes/dxil/dxil_buffer.cpp
 @@ -515,6 +515,7 @@ static BufferAccessInfo build_buffer_access(Converter::Impl &impl, const llvm::C
@@ -22,7 +22,7 @@ index db9d8ac6..dd4f4cbe 100644
  	unsigned raw_vecsize = 1;
  	unsigned addr_shift_log2 = raw_buffer_data_type_to_addr_shift_log2(impl, data_type);
  
-@@ -587,12 +588,45 @@ static BufferAccessInfo build_buffer_access(Converter::Impl &impl, const llvm::C
+@@ -598,12 +599,45 @@ static BufferAccessInfo build_buffer_access(Converter::Impl &impl, const llvm::C
  		extract_len->add_literal(1);
  		impl.add(extract_len);
  
@@ -69,7 +69,7 @@ index db9d8ac6..dd4f4cbe 100644
  		impl.add(compare_op);
  
  		// If we have an offset ID, it also means we cannot rely on accurate robustness.
-@@ -628,7 +662,7 @@ static BufferAccessInfo build_buffer_access(Converter::Impl &impl, const llvm::C
+@@ -639,7 +673,7 @@ static BufferAccessInfo build_buffer_access(Converter::Impl &impl, const llvm::C
  		index_id = select_op->id;
  	}
  
@@ -78,7 +78,7 @@ index db9d8ac6..dd4f4cbe 100644
  }
  
  static spv::Id build_physical_pointer_address_for_raw_load_store(Converter::Impl &impl, const llvm::CallInst *instruction)
-@@ -1289,14 +1323,68 @@ bool emit_buffer_load_instruction(Converter::Impl &impl, const llvm::CallInst *i
+@@ -1308,14 +1342,68 @@ bool emit_buffer_load_instruction(Converter::Impl &impl, const llvm::CallInst *i
  		else
  			opcode = sparse ? spv::OpImageSparseFetch : spv::OpImageFetch;
  

@@ -1,7 +1,7 @@
-From 8b57d9c409323cf158a223e393079f125134a59d Mon Sep 17 00:00:00 2001
+From 820b7fa9da9b32a51ef3486ea48b10ec4a774bc6 Mon Sep 17 00:00:00 2001
 From: Avery Felts <averyfelts@aol.com>
 Date: Fri, 6 Nov 2026 07:54:49 -0700
-Subject: [PATCH 04/10] MetalSharp: f32tof16 rounds toward zero
+Subject: [PATCH 03/10] MetalSharp: f32tof16 rounds toward zero
 
 The D3D11 functional spec's conversions to a smaller float format round
 toward zero, and finite values past its range become the largest finite
@@ -18,10 +18,10 @@ Metal Shader Converter only rounds float16 denormals to nearest.
  4 files changed, 113 insertions(+), 1 deletion(-)
 
 diff --git a/opcodes/converter_impl.hpp b/opcodes/converter_impl.hpp
-index 722e59c0..3b799a30 100644
+index b9cb0035..28a42627 100644
 --- a/opcodes/converter_impl.hpp
 +++ b/opcodes/converter_impl.hpp
-@@ -773,6 +773,8 @@ struct Converter::Impl
+@@ -797,6 +797,8 @@ struct Converter::Impl
  		bool arithmetic_relaxed_precision = false;
  		bool force_wave_size_enable = false;
  		bool supports_float16_denorm_preserve = false;
@@ -31,10 +31,10 @@ index 722e59c0..3b799a30 100644
  		bool strict_helper_lane_waveops = true;
  		bool nv_subgroup_partition_enabled = false;
 diff --git a/opcodes/dxil/dxil_arithmetic.cpp b/opcodes/dxil/dxil_arithmetic.cpp
-index 6148d75a..012574f6 100644
+index 78a2b94e..c5964fca 100644
 --- a/opcodes/dxil/dxil_arithmetic.cpp
 +++ b/opcodes/dxil/dxil_arithmetic.cpp
-@@ -1090,6 +1090,68 @@ bool emit_legacy_f16_to_f32_instruction(Converter::Impl &impl, const llvm::CallI
+@@ -1157,6 +1157,68 @@ bool emit_legacy_f16_to_f32_instruction(Converter::Impl &impl, const llvm::CallI
  	return true;
  }
  
@@ -103,7 +103,7 @@ index 6148d75a..012574f6 100644
  bool emit_legacy_f32_to_f16_instruction(Converter::Impl &impl, const llvm::CallInst *instruction)
  {
  	if (impl.support_native_fp16_operations() && emit_bypass_fp16_trunc(impl, instruction))
-@@ -1147,6 +1209,53 @@ bool emit_legacy_f32_to_f16_instruction(Converter::Impl &impl, const llvm::CallI
+@@ -1214,6 +1276,53 @@ bool emit_legacy_f32_to_f16_instruction(Converter::Impl &impl, const llvm::CallI
  	impl.add(op);
  	impl.decorate_relaxed_precision(instruction->getType(), op->id, false);
  
@@ -158,10 +158,10 @@ index 6148d75a..012574f6 100644
  }
  
 diff --git a/opcodes/dxil/dxil_arithmetic.hpp b/opcodes/dxil/dxil_arithmetic.hpp
-index a383e807..df589ca3 100644
+index 5a987751..db70c5fd 100644
 --- a/opcodes/dxil/dxil_arithmetic.hpp
 +++ b/opcodes/dxil/dxil_arithmetic.hpp
-@@ -60,6 +60,7 @@ bool emit_split_double_instruction(Converter::Impl &impl, const llvm::CallInst *
+@@ -61,6 +61,7 @@ bool emit_split_double_instruction(Converter::Impl &impl, const llvm::CallInst *
  
  bool emit_legacy_f16_to_f32_instruction(Converter::Impl &impl, const llvm::CallInst *instruction);
  bool emit_legacy_f32_to_f16_instruction(Converter::Impl &impl, const llvm::CallInst *instruction);
@@ -170,7 +170,7 @@ index a383e807..df589ca3 100644
  bool emit_bitcast_instruction(Converter::Impl &impl, const llvm::CallInst *instruction);
  
 diff --git a/opcodes/opcodes_dxil_builtins.cpp b/opcodes/opcodes_dxil_builtins.cpp
-index a6f32c54..2916ab6f 100644
+index b056c2d1..4f24c02f 100644
 --- a/opcodes/opcodes_dxil_builtins.cpp
 +++ b/opcodes/opcodes_dxil_builtins.cpp
 @@ -197,7 +197,7 @@ struct DXILDispatcher

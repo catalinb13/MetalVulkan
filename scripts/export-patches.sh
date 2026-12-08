@@ -4,7 +4,7 @@
 set -e
 WS="$(cd "$(dirname "$0")/.." && pwd)"
 # VKD3D-Proton: the commit series on the upstream revision fetch-sources.sh pins, applied there with git am
-git -C "$WS/sources/vkd3d-proton" format-patch -q --stdout ef9a02e873715c9e2da0d6db8a236aca8380b303..HEAD \
+git -C "$WS/sources/vkd3d-proton" format-patch -q --stdout 91320c71a02fcd8852d427c73c8e7cd2351cdb14..HEAD \
     > "$WS/patches/vkd3d-proton-moltenvk.patch"
 # dxil-spirv: its commits on the revision VKD3D-Proton's series pins, applied there with git am (fetch-sources.sh), so
 # a fix taken from upstream dxil-spirv needs no unpublished submodule revision

@@ -35,7 +35,7 @@ c = 'x86_64-w64-mingw32-clang'
 cpp = 'x86_64-w64-mingw32-clang++'
 ar = 'llvm-ar'
 strip = 'llvm-strip'
-windres = 'llvm-windres'
+windres = 'x86_64-w64-mingw32-windres'
 widl = 'x86_64-w64-mingw32-widl'
 [host_machine]
 system = 'windows'
