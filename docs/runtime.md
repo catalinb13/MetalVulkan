@@ -151,6 +151,26 @@ without stopping the queue.
 | `MVK_CONFIG_METALFX_SYNCHRONOUS_INIT=1` | Wait for MetalFX's temporal scaler to be made. |
 | `MVK_CONFIG_METALFX_OUTPUT_MOTION=1` | Let MetalFX take output-resolution motion vectors itself (macOS 27), instead of a downscale pass. |
 
+Small submissions share Metal command buffers and render passes. A submission that finds another queued behind it
+leaves its Metal command buffer open for that one, so an engine that executes each command list on its own pays for
+one Metal command buffer per group and not per list; with ray tracing on
+(`MVK_CONFIG_ENABLE_EXPERIMENTAL_RAY_TRACING=1`) every submission keeps its own. Within a submission, a command list
+that ends in a rendering which stores its targets hands its Metal render pass to the next list when that one begins by
+loading the same targets. A `ResolveSubresource`
+that directly follows the rendering into its multisampled source, into a destination already in `RESOLVE_DEST`, is
+done by that render pass as it stores the target, with no pass of its own. Runs of single dispatches separated by UAV
+barriers go into serial compute encoders, which need no barrier between dispatches.
+
+| Variable | Effect |
+| --- | --- |
+| `MVK_CONFIG_COALESCE_SUBMISSIONS=0` | One Metal command buffer per submission. |
+| `MVK_CONFIG_COALESCE_SUBMISSIONS_MAX_COMMANDS=n` | A submission of more than n commands is not held for the next one (default 1024). |
+| `MVK_CONFIG_COALESCE_SUBMISSIONS_MAX_USEC=n` | The longest a Metal command buffer is held open for later submissions (default 200 µs). |
+| `MVK_CONFIG_CONTINUE_RENDER_PASSES=0` | Every command list ends its own Metal render passes. |
+| `MVK_CONFIG_CONTINUE_RENDER_PASSES_MAX_DRAWS=n` | A render pass is handed on only up to n draws (default 256): past that, separate passes let the GPU overlap their vertex and fragment work. |
+| `MVK_CONFIG_FOLD_RESOLVES=0` | Every resolve runs as a render pass of its own. |
+| `MVK_CONFIG_ADAPTIVE_DISPATCH=0` | Dispatches always go into concurrent compute encoders, with a Metal barrier for each UAV barrier. |
+
 ## Presentation
 
 `Present` with a SyncInterval of 2 to 4 holds each frame for that many refreshes (through relative present targets),
