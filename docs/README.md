@@ -1,22 +1,43 @@
 # Documentation
 
-This directory contains the current build/release guides and the consolidated
-final-state record for the shipped runtime.
+The guides for installing, running, building and releasing MetalVulkan. The [project README](../README.md) has the
+overview and the quick install.
 
-## Start here
+## Using MetalVulkan
 
-| Guide | Purpose |
+| Guide | Covers |
 |---|---|
-| [Final.md](Final.md) | Consolidated shipped state, feature matrix, evidence, hashes, and limitations |
-| [requirements.md](requirements.md) | Host, compiler, SDK, Wine, shader, and release prerequisites |
-| [Development.md](Development.md) | Prerequisites, setup, Make targets, builds, debugging, and release workflow |
-| [features.md](features.md) | D3D12 feature-level ladder and validated capability matrix |
-| [validation.md](validation.md) | Probe staging, runtime environment, and regression gate |
+| [install.md](install.md) | Installing a release into CrossOver, another Wine, or a MetalSharp Wine prefix |
+| [runtime.md](runtime.md) | How the runtime behaves, and every switch: MetalFX and DLSS, pipeline compilation, caches, memory, shader conversion, command encoding and presentation |
+| [features.md](features.md) | The D3D12 feature-level ladder and the reported capability matrix |
 | [tracing.md](tracing.md) | `METALSHARP_TRACE`: one flag for shader, present, memory, sync, GPU and CPU logs |
-| [install.md](install.md) | Installing a release into an x86_64 or arm64 Wine prefix |
-| [runtime.md](runtime.md) | MetalFX, DLSS, and the switches for pipeline compilation, Metal Shader Converter, ExecuteIndirect and presentation |
+
+## Building and releasing
+
+| Guide | Covers |
+|---|---|
+| [requirements.md](requirements.md) | Host, compiler, SDK, Wine and shader tools |
+| [Development.md](Development.md) | Setup, Make targets, building each component, the DXGI validation lanes and debugging |
+| [validation.md](validation.md) | Probe staging, the runtime environment and the regression gate |
+| [release.md](release.md) | The release packages, how CI builds them, and publishing |
+
+## Shader conversion
+
+| Guide | Covers |
+|---|---|
 | [metal-shader-converter.md](metal-shader-converter.md) | Apple's Metal Shader Converter library: what it does here, and its license |
-| [release.md](release.md) | Release packages, how CI builds them, and publishing |
+| [msc-feature-coverage.md](msc-feature-coverage.md) | What the converter does with each shader feature, and which shaders stay on SPIR-V |
+| [msc-geometry-emulation.md](msc-geometry-emulation.md) | What the converter's geometry and tessellation emulation expects from its caller |
+
+## History
+
+| Record | Covers |
+|---|---|
+| [Final.md](Final.md) | The v1.0 release: shipped state, feature matrix, evidence and limitations |
+| [metalsharp-wine-arm64x.md](metalsharp-wine-arm64x.md) | Rebuilding the v1.0 runtime from source as ARM64X for MetalSharp Wine |
+
+DXVK's own notes are in [`dxvk/README.md`](../dxvk/README.md) and [`dxvk/docs`](../dxvk/docs). Dated measurements and
+test records are in [`artifacts/evidence`](../artifacts/evidence).
 
 ## Project policies
 
