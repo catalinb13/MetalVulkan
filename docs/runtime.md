@@ -225,6 +225,13 @@ Small submissions share Metal command buffers and render passes:
 `Present` with a SyncInterval of 2 to 4 holds each frame for that many refreshes (through relative present targets),
 so a game capped at half or a third of the refresh rate stays capped.
 
+### HUDs
+
+DXVK's own HUD works as on other platforms, for Direct3D 11 to 8: `DXVK_HUD=fps,devinfo` (or `full`), or
+`dxvk.hud = fps,devinfo` in `dxvk.conf`. Apple's Metal Performance HUD (`MTL_HUD_ENABLED=1`) shows over any game; on
+MetalSharp Wine, whose `winemetal.dll` gives DXVK a way to add a line to it, DXVK names its version and the API it runs
+there too.
+
 ## Reported features
 
 The first two leave out features that run slowly here, for games that pick a faster path without them. The other
