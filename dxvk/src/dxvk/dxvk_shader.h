@@ -167,6 +167,8 @@ namespace dxvk {
     UsesSparseResidency,
     TessellationPoints,
     SemanticIo,
+    /// MetalVulkan: a geometry shader that only passes its input vertices on (stream output of a vertex shader)
+    GsPassthrough,
   };
 
   using DxvkShaderFlags = Flags<DxvkShaderFlag>;

@@ -48,6 +48,139 @@ namespace dxvk {
   /**
    * \brief DXVK-specific logger for dxbc-spirv
    */
+  /**
+   * MetalVulkan: whether a geometry shader only passes its one input vertex on, which is what D3D11 stream output
+   * of a vertex shader's outputs is made into (dxbc-spirv's createPassthroughGs): one block that loads from
+   * vertex 0, stores the outputs and emits a point. \c body receives its instructions, up to the EmitVertex.
+   */
+  static bool findGsPassthrough(
+    const dxbc_spv::ir::Builder&              builder,
+          std::vector<dxbc_spv::ir::SsaDef>*  body) {
+    using namespace dxbc_spv::ir;
+
+    bool points = false;
+    bool oneVertex = false;
+
+    for (auto [i, e] = builder.getDeclarations(); i != e; i++) {
+      if (i->getOpCode() == OpCode::eSetGsOutputPrimitive)
+        points = PrimitiveType(i->getOperand(1u)) == PrimitiveType::ePoints;
+      else if (i->getOpCode() == OpCode::eSetGsOutputVertices)
+        oneVertex = uint32_t(i->getOperand(1u)) == 1u;
+    }
+
+    if (!points || !oneVertex)
+      return false;
+
+    uint32_t functions = 0u;
+    uint32_t labels = 0u;
+    bool emitted = false;
+
+    for (auto [i, e] = builder.getCode(); i != e; i++) {
+      switch (i->getOpCode()) {
+        case OpCode::eFunction:     functions += 1u; break;
+        case OpCode::eLabel:        labels += 1u; break;
+        case OpCode::eReturn:
+        case OpCode::eFunctionEnd:  break;
+
+        case OpCode::eEmitVertex: {
+          if (emitted)
+            return false;
+
+          emitted = true;
+
+          if (body)
+            body->push_back(i->getDef());
+        } break;
+
+        case OpCode::eInputLoad: {
+          // Only the vertex a constant address names can be replaced
+          auto address = SsaDef(i->getOperand(1u));
+
+          if (!address || !builder.getOp(address).isConstant()
+           || uint32_t(builder.getOp(address).getOperand(0u)))
+            return false;
+        } [[fallthrough]];
+
+        case OpCode::eOutputStore:
+        case OpCode::eCompositeExtract:
+        case OpCode::eCompositeConstruct:
+        case OpCode::eCast:
+        case OpCode::eConsumeAs: {
+          if (emitted)
+            return false;
+
+          if (body)
+            body->push_back(i->getDef());
+        } break;
+
+        default:
+          return false;
+      }
+    }
+
+    return functions == 1u && labels == 1u && emitted;
+  }
+
+
+  /**
+   * MetalVulkan: makes a pass-through geometry shader emit the whole line or triangle it is given. D3D11 streams
+   * out every vertex of a primitive; the shader as created emits the first vertex only, which is right for a
+   * point list alone: a triangle list wrote one vertex per triangle to the stream output buffer.
+   */
+  static void expandGsPassthrough(
+          dxbc_spv::ir::Builder&      builder,
+          dxbc_spv::ir::PrimitiveType type) {
+    using namespace dxbc_spv::ir;
+
+    if (type != PrimitiveType::eLines && type != PrimitiveType::eTriangles)
+      return;
+
+    std::vector<SsaDef> body;
+
+    if (!findGsPassthrough(builder, &body))
+      return;
+
+    uint32_t vertexCount = primitiveVertexCount(type);
+    SsaDef last = body.back();
+
+    for (uint32_t v = 1u; v < vertexCount; v++) {
+      std::unordered_map<uint32_t, SsaDef> copies;
+
+      for (auto def : body) {
+        Op op = builder.getOp(def);
+
+        for (uint32_t i = 0u; i < op.getFirstLiteralOperandIndex(); i++) {
+          auto copy = copies.find(SsaDef(op.getOperand(i)).getId());
+
+          if (copy != copies.end())
+            op.setOperand(i, copy->second);
+        }
+
+        if (op.getOpCode() == OpCode::eInputLoad) {
+          Op address = builder.getOpForOperand(op, 1u);
+          address.setOperand(0u, v);
+          op.setOperand(1u, builder.add(std::move(address)));
+        }
+
+        last = builder.addAfter(last, std::move(op));
+        copies.insert_or_assign(def.getId(), last);
+      }
+    }
+
+    std::vector<std::pair<SsaDef, Op>> state;
+
+    for (auto [i, e] = builder.getDeclarations(); i != e; i++) {
+      if (i->getOpCode() == OpCode::eSetGsOutputPrimitive)
+        state.emplace_back(i->getDef(), Op::SetGsOutputPrimitive(SsaDef(i->getOperand(0u)), type, uint32_t(i->getOperand(2u))));
+      else if (i->getOpCode() == OpCode::eSetGsOutputVertices)
+        state.emplace_back(i->getDef(), Op::SetGsOutputVertices(SsaDef(i->getOperand(0u)), vertexCount));
+    }
+
+    for (auto& s : state)
+      builder.rewriteOp(s.first, std::move(s.second));
+  }
+
+
   class DxvkDxbcSpirvLogger : public dxbc_spv::util::Logger {
 
   public:
@@ -297,6 +430,11 @@ namespace dxvk {
 
       if (m_info.options.flags.test(DxvkShaderCompileFlag::SemanticIo))
         m_metadata.flags.set(DxvkShaderFlag::SemanticIo);
+
+      if (m_stage == dxbc_spv::ir::ShaderStage::eGeometry
+       && m_metadata.inputTopology == VK_PRIMITIVE_TOPOLOGY_POINT_LIST
+       && findGsPassthrough(m_builder, nullptr))
+        m_metadata.flags.set(DxvkShaderFlag::GsPassthrough);
     }
 
 
@@ -2048,8 +2186,12 @@ namespace dxvk {
         if (m_metadata.stage == VK_SHADER_STAGE_FRAGMENT_BIT && linkage->fsFlatShading && m_metadata.flatShadingInputs)
           ioPass.enableFlatInterpolation(m_metadata.flatShadingInputs);
 
-        if (m_metadata.stage == VK_SHADER_STAGE_GEOMETRY_BIT && linkage->inputTopology != m_metadata.inputTopology)
+        if (m_metadata.stage == VK_SHADER_STAGE_GEOMETRY_BIT && linkage->inputTopology != m_metadata.inputTopology) {
           ioPass.changeGsInputPrimitiveType(convertPrimitiveType(linkage->inputTopology));
+
+          if (m_metadata.flags.test(DxvkShaderFlag::GsPassthrough))
+            expandGsPassthrough(irBuilder, convertPrimitiveType(linkage->inputTopology));
+        }
 
         if (m_metadata.stage == VK_SHADER_STAGE_FRAGMENT_BIT && linkage->fsDualSrcBlend) {
           dxbc_spv::ir::IoMap io = { };

@@ -218,16 +218,21 @@ done:
     return !failure;
 }
 
-/* Stream output of a vertex shader's positions, with an SO statistics query */
+/* Stream output of a vertex shader's positions, with an SO statistics query: every vertex of each primitive is
+ * written, for a triangle list, a line list and a point list */
 static int test_stream_output(void) {
+    static const struct { const char *name; D3D11_PRIMITIVE_TOPOLOGY topology; UINT vertices, primitives; } cases[] = {
+        { "triangle list", D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST, 3, 1 },
+        { "line list", D3D11_PRIMITIVE_TOPOLOGY_LINELIST, 2, 1 },
+        { "point list", D3D11_PRIMITIVE_TOPOLOGY_POINTLIST, 3, 3 },
+    };
+    static char why[160];
     ID3D11Device *device = NULL; ID3D11DeviceContext *context = NULL; ID3DBlob *vsb = NULL;
     ID3D11VertexShader *vs = NULL; ID3D11GeometryShader *gs = NULL; ID3D11Buffer *so = NULL, *readback = NULL;
     ID3D11Query *query = NULL;
     D3D11_SO_DECLARATION_ENTRY decl = { 0, "SV_Position", 0, 0, 4, 0 };
     UINT stride = 16, offset = 0;
-    D3D11_BUFFER_DESC bd = { 3 * 16, D3D11_USAGE_DEFAULT, D3D11_BIND_STREAM_OUTPUT, 0, 0, 0 };
     D3D11_QUERY_DESC qd = { D3D11_QUERY_SO_STATISTICS, 0 };
-    D3D11_QUERY_DATA_SO_STATISTICS stats = { 0 };
     D3D11_MAPPED_SUBRESOURCE map;
     CHECK_HR(create_device(&device), "D3D11CreateDevice");
     ID3D11Device_GetImmediateContext(device, &context);
@@ -235,30 +240,48 @@ static int test_stream_output(void) {
     CHECK_HR(ID3D11Device_CreateVertexShader(device, ID3D10Blob_GetBufferPointer(vsb), ID3D10Blob_GetBufferSize(vsb), NULL, &vs), "CreateVertexShader");
     CHECK_HR(ID3D11Device_CreateGeometryShaderWithStreamOutput(device, ID3D10Blob_GetBufferPointer(vsb), ID3D10Blob_GetBufferSize(vsb),
         &decl, 1, &stride, 1, D3D11_SO_NO_RASTERIZED_STREAM, NULL, &gs), "CreateGeometryShaderWithStreamOutput");
-    CHECK_HR(ID3D11Device_CreateBuffer(device, &bd, NULL, &so), "SO buffer");
-    bd.Usage = D3D11_USAGE_STAGING; bd.BindFlags = 0; bd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-    CHECK_HR(ID3D11Device_CreateBuffer(device, &bd, NULL, &readback), "readback buffer");
-    CHECK_HR(ID3D11Device_CreateQuery(device, &qd, &query), "CreateQuery");
     ID3D11DeviceContext_VSSetShader(context, vs, NULL, 0);
     ID3D11DeviceContext_GSSetShader(context, gs, NULL, 0);
-    ID3D11DeviceContext_SOSetTargets(context, 1, &so, &offset);
-    ID3D11DeviceContext_IASetPrimitiveTopology(context, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    ID3D11DeviceContext_Begin(context, (ID3D11Asynchronous *)query);
-    ID3D11DeviceContext_Draw(context, 3, 0);
-    ID3D11DeviceContext_End(context, (ID3D11Asynchronous *)query);
-    ID3D11DeviceContext_CopyResource(context, (ID3D11Resource *)readback, (ID3D11Resource *)so);
-    ID3D11DeviceContext_Flush(context);
-    CHECK_HR(ID3D11DeviceContext_Map(context, (ID3D11Resource *)readback, 0, D3D11_MAP_READ, 0, &map), "Map");
-    {
-        HRESULT query_hr = wait_query(context, query, &stats, sizeof(stats));
-        const float *v = map.pData;
-        int ok = v[4] == 1.0f && v[5] == 2.0f && v[8] == 2.0f && v[9] == 4.0f && v[2] == 0.5f;
-        printf("stream output: primitives written %llu, vertex 2 = (%g, %g, %g, %g)\n",
-               (unsigned long long)stats.NumPrimitivesWritten, v[8], v[9], v[10], v[11]);
+    for (unsigned c = 0; c < sizeof(cases) / sizeof(cases[0]); c++) {
+        /* Vertex 3 stays as it was created: nothing is written past the primitives */
+        static const float initial[16] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
+        D3D11_BUFFER_DESC bd = { sizeof(initial), D3D11_USAGE_DEFAULT, D3D11_BIND_STREAM_OUTPUT, 0, 0, 0 };
+        D3D11_SUBRESOURCE_DATA data = { initial, 0, 0 };
+        D3D11_QUERY_DATA_SO_STATISTICS stats = { 0 };
+        HRESULT query_hr;
+        int ok = 1;
+        CHECK_HR(ID3D11Device_CreateBuffer(device, &bd, &data, &so), "SO buffer");
+        bd.Usage = D3D11_USAGE_STAGING; bd.BindFlags = 0; bd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        CHECK_HR(ID3D11Device_CreateBuffer(device, &bd, NULL, &readback), "readback buffer");
+        CHECK_HR(ID3D11Device_CreateQuery(device, &qd, &query), "CreateQuery");
+        ID3D11DeviceContext_SOSetTargets(context, 1, &so, &offset);
+        ID3D11DeviceContext_IASetPrimitiveTopology(context, cases[c].topology);
+        ID3D11DeviceContext_Begin(context, (ID3D11Asynchronous *)query);
+        ID3D11DeviceContext_Draw(context, cases[c].vertices, 0);
+        ID3D11DeviceContext_End(context, (ID3D11Asynchronous *)query);
+        ID3D11DeviceContext_CopyResource(context, (ID3D11Resource *)readback, (ID3D11Resource *)so);
+        ID3D11DeviceContext_Flush(context);
+        CHECK_HR(ID3D11DeviceContext_Map(context, (ID3D11Resource *)readback, 0, D3D11_MAP_READ, 0, &map), "Map");
+        query_hr = wait_query(context, query, &stats, sizeof(stats));
+        {
+            const float *v = map.pData;
+            for (unsigned i = 0; i < 4; i++) {
+                const float *p = v + 4 * i;
+                if (i < cases[c].vertices) ok = ok && p[0] == (float)i && p[1] == 2.0f * i && p[2] == 0.5f && p[3] == 1.0f;
+                else ok = ok && p[0] == -1.0f && p[1] == -1.0f && p[2] == -1.0f && p[3] == -1.0f;
+            }
+            printf("stream output, %s: primitives written %llu, needed %llu; vertices (%g, %g) (%g, %g) (%g, %g) (%g, %g)\n", cases[c].name,
+                   (unsigned long long)stats.NumPrimitivesWritten, (unsigned long long)stats.PrimitivesStorageNeeded,
+                   v[0], v[1], v[4], v[5], v[8], v[9], v[12], v[13]);
+        }
         ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)readback, 0);
-        CHECK(ok, "the stream output buffer does not hold the vertex positions");
-        CHECK(query_hr == S_OK, "the SO statistics query never completed");
-        CHECK(stats.NumPrimitivesWritten == 1, "the SO statistics query did not count one primitive");
+        snprintf(why, sizeof(why), "%s: the stream output buffer does not hold the vertex positions", cases[c].name);
+        CHECK(ok, why);
+        snprintf(why, sizeof(why), "%s: the SO statistics query never completed", cases[c].name);
+        CHECK(query_hr == S_OK, why);
+        snprintf(why, sizeof(why), "%s: the SO statistics query did not count the primitives", cases[c].name);
+        CHECK(stats.NumPrimitivesWritten == cases[c].primitives && stats.PrimitivesStorageNeeded == cases[c].primitives, why);
+        RELEASE(query); query = NULL; RELEASE(readback); readback = NULL; RELEASE(so); so = NULL;
     }
 done:
     RELEASE(query); RELEASE(readback); RELEASE(so); RELEASE(gs); RELEASE(vs); RELEASE(vsb); RELEASE(context); RELEASE(device);

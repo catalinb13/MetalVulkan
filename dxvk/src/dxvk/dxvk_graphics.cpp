@@ -59,8 +59,13 @@ namespace dxvk {
   VkPrimitiveTopology determinePipelineTopology(
     const DxvkGraphicsPipelineShaders&      shaders,
     const DxvkGraphicsPipelineStateInfo&    state) {
-    if (shaders.gs)
+    if (shaders.gs) {
+      // MetalVulkan: a pass-through geometry shader emits the primitives it is given
+      if (shaders.gs->metadata().flags.test(DxvkShaderFlag::GsPassthrough))
+        return determineGsInputTopology(VK_PRIMITIVE_TOPOLOGY_POINT_LIST, determinePreGsTopology(shaders, state));
+
       return shaders.gs->metadata().outputTopology;
+    }
 
     return determinePreGsTopology(shaders, state);
   }

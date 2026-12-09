@@ -116,7 +116,7 @@ On an Apple M6 (macOS 27.2), with this repository's install check (`tests/instal
 
 | Wine | D3D12 | Rendering checks |
 |---|---|---|
-| CrossOver 26.3, a win10_64 bottle | FL 12_2, SM 6.8, DXR 1.1 | all pass except DXVK's D3D11 stream output (see below) |
+| CrossOver 26.3, a win10_64 bottle | FL 12_2, SM 6.8, DXR 1.1 | all pass except, in v9.0, DXVK's D3D11 stream output (see below) |
 | Gcenx's Wine 11.23 (Homebrew `gcenx/wine/wine@devel`) | FL 12_2, SM 6.8, DXR 1.1 | the same |
 | an arm64 Wine 11.20 (MetalSharp Wine's build, run with no MetalVulkan setup, from a folder the module doesn't treat as MetalSharp Wine), arm64 packages | FL 12_2, SM 6.8, DXR 1.1, from native ARM64 and from x86_64 (ARM64EC) programs | the same, 64-bit; its 32-bit programs couldn't start outside the signed app (no memory below 4 GB) |
 
@@ -125,11 +125,14 @@ The checks were:
 - `apichain`, 64- and 32-bit: D3D12, 11 and 10, D3D9, D3D8 (32-bit) and DirectDraw (D3D7) create devices on
   MetalVulkan's DLLs.
 - VKD3D-Proton's functional tests (`tests/d3d12`): 7606 checks, no failures.
-- DXVK's D3D11 drawing, depth clip, pipeline statistics, geometry shaders and D3D11On12.
+- DXVK's D3D11 drawing, depth clip, pipeline statistics, stream output, geometry shaders and D3D11On12.
 - D3D9 rendering and d7vk's D3D7, 6, 5 and 3 rendering, 64- and 32-bit, with readback.
 - Swap chains presenting with D3D11, D3D9 and D3D8.
 
-D3D11 stream output fails the same way with v7.0's DLLs. That failure predates this installer and isn't caused by it.
+D3D11 stream output of a vertex shader's outputs failed in v9.0, and the same way with v7.0's DLLs. It had two
+causes, both fixed since v9.0: DXVK wrote only the first vertex of each line or triangle, and its stream output
+statistics query never finished, because MoltenVK didn't finish a transform feedback query that was reset from the
+host. With both fixes the check passes on Gcenx's Wine 11.23; the other two Wines were not run again.
 
 ## Packages for MetalSharp Wine and older installs
 
