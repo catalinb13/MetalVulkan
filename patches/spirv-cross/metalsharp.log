@@ -1,3 +1,7 @@
+8c24a000 MSL: a bfloat16 specialization constant is a ushort function constant
+f94a2482 MSL: a bfloat16 constant is constructed as bfloat
+cd25f085 MSL: a ray generation shader's function that reads its launch ID or size takes them as uint3
+ce1e415d MSL: a spec constant used as an array length declares no function constant for the others with its ID
 a072bf13 fix: msl bda convert utoptr aliasing
 1a143fcb MSL: Preserve negative zero in precise multiplication
 a940c28f MSL: Fix ambiguous maybe_get call on MSVC
