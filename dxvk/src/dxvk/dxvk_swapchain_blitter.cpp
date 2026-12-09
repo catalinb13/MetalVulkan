@@ -481,8 +481,11 @@ namespace dxvk {
     viewInfo.usage          = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     m_hudRtv = m_hudImage->createView(viewInfo);
 
+    // MetalVulkan: the view the present pass composites the HUD image through. Upstream left it commented out when it
+    // factored the HUD out of the blitter, so a swap chain that needs composition (an sRGB color space on a non-sRGB
+    // format, as a UNORM back buffer gets) drew the HUD into this image and never showed it.
     viewInfo.usage          = VK_IMAGE_USAGE_SAMPLED_BIT;
-    // m_hudSrv = m_hudImage->createView(viewInfo);
+    m_hudSrv = m_hudImage->createView(viewInfo);
   }
 
 
