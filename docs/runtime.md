@@ -123,6 +123,7 @@ depth-bounds snapshots are kept.
 | --- | --- |
 | `MVK_CONFIG_MEMORY_BUDGET_FACTOR=f` | The budget at normal pressure, as a share of the working set (0.25 to 1). `1` is the budget before the governor. |
 | `MVK_CONFIG_MEMORY_PRESSURE_GOVERNOR=0` | Keep the budget at that share whatever macOS's memory pressure. |
+| `MVK_CONFIG_MAX_VRAM_SIZE_MB=n` | Report at most n MB of video memory: caps the heap size and the working set, and with them the budget. For games that size their settings from video memory and pick more than the Mac can hold. |
 
 ## Metal Shader Converter
 
@@ -225,6 +226,10 @@ Small submissions share Metal command buffers and render passes:
 `Present` with a SyncInterval of 2 to 4 holds each frame for that many refreshes (through relative present targets),
 so a game capped at half or a third of the refresh rate stays capped.
 
+| Variable | Effect |
+| --- | --- |
+| `MVK_CONFIG_MAXIMUM_PRESENT_FRAME_RATE=n` | Show at most n frames a second, for games without a frame cap of their own. Frames are aligned to refreshes, so the rate shown is the refresh rate divided by a whole number, at most n (on 120 Hz, `60` gives 60 and `50` gives 40). |
+
 ### HUDs
 
 DXVK's own HUD works as on other platforms, for Direct3D 11 to 8: `DXVK_HUD=fps,devinfo` (or `full`), or
@@ -243,6 +248,13 @@ two turn ray tracing on and test the Metal 3 paths:
 | `MVK_CONFIG_CONSERVATIVE_RASTERIZATION=0` | Report no conservative rasterization, which is emulated. D3D12 feature level 12_1 needs it, so 12_0 is reported. |
 | `MVK_CONFIG_ENABLE_EXPERIMENTAL_RAY_TRACING=1` | Turn on MoltenVK's ray tracing pipelines: feature level 12_2 and DXR 1.1. |
 | `METALSHARP_METAL_VERSION=3` | Run MoltenVK as on macOS 14 and 15 (no MSL 4.0, Metal 4 family features, sampler reduction or sparse resources), to test the Metal 3 paths on a newer system. |
+
+### Linear images
+
+Metal can't back a 1D, 3D, mipmapped or array image with linear memory, so creating one with linear tiling fails, and
+some games quit when it does (Red Dead Redemption 2, during its first load). With
+`MVK_CONFIG_LINEAR_TILING_FALLBACK=1` such an image is created with optimal tiling instead. What the host writes to
+its memory then reaches the image when the memory is flushed, as for any optimal image in host-visible memory.
 
 ### Cooperative matrices
 
