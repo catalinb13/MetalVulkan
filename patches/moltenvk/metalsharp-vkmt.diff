@@ -7176,7 +7176,7 @@ index ca029013..15fdf5f3 100644
  		_value = value;
  		return VK_SUCCESS;
 diff --git a/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.h b/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.h
-index f6c94625..e3d728a3 100644
+index f6c94625..f267146c 100644
 --- a/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.h
 +++ b/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.h
 @@ -26,7 +26,6 @@
@@ -7676,7 +7676,7 @@ index f6c94625..e3d728a3 100644
 +
 +    /** Adds and removes an active transform feedback query, by the GPU address of its results. */
 +    void beginTransformFeedbackQuery(id<MTLBuffer> resultBuffer, uint64_t resultAddress, uint32_t stream = 0);
-+    void endTransformFeedbackQuery(uint64_t resultAddress);
++    void endTransformFeedbackQuery(MVKQueryPool* pQueryPool, uint32_t query, uint64_t resultAddress);
 +
 +    /** Ends transform feedback, storing the capture offsets to the given counter buffer GPU addresses (0 for none). */
 +    void endTransformFeedback(const uint64_t* counterAddresses, const id<MTLBuffer>* counterBuffers);
@@ -7797,7 +7797,7 @@ index f6c94625..e3d728a3 100644
 +/** Returns a name, suitable for use as a MTLAccelerationStructureCommandEncoder label, based on the MVKCommandUse. */
 +NSString* mvkMTLAccelerationStructureCommandEncoderLabel(MVKCommandUse cmdUse);
 diff --git a/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.mm b/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.mm
-index de39c961..a5fcbb98 100644
+index de39c961..44dbe086 100644
 --- a/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.mm
 +++ b/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.mm
 @@ -21,6 +21,7 @@
@@ -8569,7 +8569,7 @@ index de39c961..a5fcbb98 100644
          default:
              break;
      }
-@@ -962,20 +1410,196 @@ static MVKBarrierStage commandUseToBarrierStage(MVKCommandUse use) {
+@@ -962,20 +1410,199 @@ static MVKBarrierStage commandUseToBarrierStage(MVKCommandUse use) {
  	}
  }
  
@@ -8634,7 +8634,10 @@ index de39c961..a5fcbb98 100644
 +	_transformFeedbackQueryBuffers.push_back(resultBuffer);
 +}
 +
-+void MVKCommandEncoder::endTransformFeedbackQuery(uint64_t resultAddress) {
++// The query is finished when this command buffer completes: without this, one that was reset from the host
++// (vkResetQueryPool, as DXVK resets its queries) and not in a command buffer never became available.
++void MVKCommandEncoder::endTransformFeedbackQuery(MVKQueryPool* pQueryPool, uint32_t query, uint64_t resultAddress) {
++	addActivatedQueries(pQueryPool, query, 1);
 +	for (size_t i = 0; i < _transformFeedbackQueries.size(); i++) {
 +		if ((_transformFeedbackQueries[i] & 0x0fffffffffffffffull) == resultAddress) {
 +			_transformFeedbackQueries.erase(_transformFeedbackQueries.begin() + i);
@@ -8766,7 +8769,7 @@ index de39c961..a5fcbb98 100644
  // Clears the render area of the framebuffer attachments.
  void MVKCommandEncoder::clearRenderArea(MVKCommandUse cmdUse) {
  
-@@ -1022,23 +1646,37 @@ static MVKBarrierStage commandUseToBarrierStage(MVKCommandUse use) {
+@@ -1022,23 +1649,37 @@ static MVKBarrierStage commandUseToBarrierStage(MVKCommandUse use) {
  	getState().beginComputeEncoding();
  }
  
@@ -8808,7 +8811,7 @@ index de39c961..a5fcbb98 100644
  	MVKRenderPass *renderPass = _pEncodingContext->getRenderPass();
  	if (renderPass) { renderPass->encodeSubpassDependencyBarriers(this, VK_SUBPASS_EXTERNAL); }
  	if ( !mvkIsAnyFlagEnabled(_pEncodingContext->getRenderingFlags(), VK_RENDERING_SUSPENDING_BIT) ) {
-@@ -1050,6 +1688,8 @@ static MVKBarrierStage commandUseToBarrierStage(MVKCommandUse use) {
+@@ -1050,6 +1691,8 @@ static MVKBarrierStage commandUseToBarrierStage(MVKCommandUse use) {
  
  void MVKCommandEncoder::endMetalRenderEncoding() {
      if (_mtlRenderEncoder == nil) { return; }
@@ -8817,7 +8820,7 @@ index de39c961..a5fcbb98 100644
  
  	if (_cmdBuffer->_hasStageCounterTimestampCommand) { [_mtlRenderEncoder updateFence: getStageCountersMTLFence() afterStages: MTLRenderStageFragment]; }
  	encodeBarrierUpdates();
-@@ -1061,9 +1701,105 @@ static MVKBarrierStage commandUseToBarrierStage(MVKCommandUse use) {
+@@ -1061,9 +1704,105 @@ static MVKBarrierStage commandUseToBarrierStage(MVKCommandUse use) {
      _occlusionQueryState.endMetalRenderPass(this);
  }
  
@@ -8923,7 +8926,7 @@ index de39c961..a5fcbb98 100644
  
  	if (_mtlComputeEncoder && _cmdBuffer->_hasStageCounterTimestampCommand) { [_mtlComputeEncoder updateFence: getStageCountersMTLFence()]; }
  	endMetalEncoding(_mtlComputeEncoder);
-@@ -1074,13 +1810,54 @@ static MVKBarrierStage commandUseToBarrierStage(MVKCommandUse use) {
+@@ -1074,13 +1813,54 @@ static MVKBarrierStage commandUseToBarrierStage(MVKCommandUse use) {
  	endMetalEncoding(_mtlBlitEncoder);
      _mtlBlitEncoderUse = kMVKCommandUseNone;
  
@@ -8979,7 +8982,7 @@ index de39c961..a5fcbb98 100644
  		default:
  			return MTLDispatchTypeSerial;
  	}
-@@ -1103,12 +1880,72 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1103,12 +1883,72 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
  	return wantsSeparateComputeEncoder(prev) || wantsSeparateComputeEncoder(next);
  }
  
@@ -9054,7 +9057,7 @@ index de39c961..a5fcbb98 100644
  		retainIfImmediatelyEncoding(_mtlComputeEncoder);
  		beginMetalComputeEncoding(cmdUse);
  	}
-@@ -1132,6 +1969,7 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1132,6 +1972,7 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
  	if ( !_mtlBlitEncoder ) {
  		needWaits = true;
  		endCurrentMetalEncoding();
@@ -9062,7 +9065,7 @@ index de39c961..a5fcbb98 100644
  		_mtlBlitEncoder = [_mtlCmdBuffer blitCommandEncoder];
  		retainIfImmediatelyEncoding(_mtlBlitEncoder);
  	}
-@@ -1146,10 +1984,31 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1146,10 +1987,31 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
  	return _mtlBlitEncoder;
  }
  
@@ -9094,7 +9097,7 @@ index de39c961..a5fcbb98 100644
  	return nil;
  }
  
-@@ -1192,24 +2051,273 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1192,24 +2054,273 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
  	}
  }
  
@@ -9373,7 +9376,7 @@ index de39c961..a5fcbb98 100644
  }
  
  
-@@ -1219,16 +2327,18 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1219,16 +2330,18 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
  // encoder is currently in use, creating a temporary BLIT encoder if no encoder is currently active.
  // We only encode the GPU sample if the platform allows encoding at the associated pipeline point.
  void MVKCommandEncoder::encodeGPUCounterSample(MVKGPUCounterQueryPool* mvkQryPool, uint32_t sampleIndex, MVKCounterSamplingFlags samplingPoints){
@@ -9395,7 +9398,7 @@ index de39c961..a5fcbb98 100644
  	}
  }
  
-@@ -1264,6 +2374,10 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1264,6 +2377,10 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
  	}
  }
  
@@ -9406,7 +9409,7 @@ index de39c961..a5fcbb98 100644
  // Metal stage GPU counters need to be configured in a Metal render, compute, or BLIT encoder, meaning that the
  // Metal encoder needs to know about any Vulkan timestamp commands that will be executed during the execution
  // of a renderpass, or set of Vulkan dispatch or BLIT commands. In addition, there are a very small number of
-@@ -1274,41 +2388,99 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1274,41 +2391,99 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
  // by deferring all timestamps to the end of any batch of Metal encoding, and add a lightweight Metal encoder
  // that does minimal work (it won't timestamp if completely empty), and timestamps that work into all of the
  // Vulkan timestamp queries that have been executed during the execution of the previous Metal encoder.
@@ -9526,7 +9529,7 @@ index de39c961..a5fcbb98 100644
  	if ( !_stageCountersMTLFence ) {
  		// Create MTLFence as local ref and pass to completion handler
  		// block to release once MTLCommandBuffer no longer needs it.
-@@ -1358,10 +2530,14 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1358,10 +2533,14 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
  
  #pragma mark Construction
  
@@ -9542,7 +9545,7 @@ index de39c961..a5fcbb98 100644
  	_pActivatedQueries = nullptr;
  	_mtlCmdBuffer = nil;
  	_mtlRenderEncoder = nil;
-@@ -1371,15 +2547,25 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1371,15 +2550,25 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
  	_mtlComputeEncoderStages = 0;
  	_mtlBlitEncoder = nil;
  	_mtlBlitEncoderUse = kMVKCommandUseNone;
@@ -9568,7 +9571,7 @@ index de39c961..a5fcbb98 100644
  	// _stageCountersMTLFence is released after Metal command buffer completion
  }
  
-@@ -1415,6 +2601,9 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1415,6 +2604,9 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
          case kMVKCommandUseUpdateBuffer:                    return @"vkCmdUpdateBuffer BlitEncoder";
          case kMVKCommandUseResetQueryPool:                  return @"vkCmdResetQueryPool BlitEncoder";
          case kMVKCommandUseCopyQueryPoolResults:            return @"vkCmdCopyQueryPoolResults BlitEncoder";
@@ -9578,7 +9581,7 @@ index de39c961..a5fcbb98 100644
  		case kMVKCommandUseRecordGPUCounterSample:          return @"Record GPU Counter Sample BlitEncoder";
          default:                                            return @"Unknown Use BlitEncoder";
      }
-@@ -1423,6 +2612,7 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1423,6 +2615,7 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
  NSString* mvkMTLComputeCommandEncoderLabel(MVKCommandUse cmdUse) {
      switch (cmdUse) {
          case kMVKCommandUseDispatch:                        return @"vkCmdDispatch ComputeEncoder";
@@ -9586,7 +9589,7 @@ index de39c961..a5fcbb98 100644
          case kMVKCommandUseCopyBuffer:                      return @"vkCmdCopyBuffer ComputeEncoder";
          case kMVKCommandUseCopyBufferToImage:               return @"vkCmdCopyBufferToImage ComputeEncoder";
          case kMVKCommandUseCopyImageToBuffer:               return @"vkCmdCopyImageToBuffer ComputeEncoder";
-@@ -1434,6 +2624,16 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1434,6 +2627,16 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
          case kMVKCommandUseCopyQueryPoolResults:            return @"vkCmdCopyQueryPoolResults ComputeEncoder";
          case kMVKCommandUseAccumOcclusionQuery:             return @"Post-render-pass occlusion query accumulation ComputeEncoder";
          case kMVKCommandConvertUint8Indices:                return @"Convert Uint8 indices to Uint16 ComputeEncoder";
@@ -16470,7 +16473,7 @@ index 3cdc6234..4c15129c 100644
  					break;
  			}
 diff --git a/MoltenVK/MoltenVK/GPUObjects/MVKDevice.h b/MoltenVK/MoltenVK/GPUObjects/MVKDevice.h
-index 534a414f..88daf793 100644
+index 534a414f..47a265af 100644
 --- a/MoltenVK/MoltenVK/GPUObjects/MVKDevice.h
 +++ b/MoltenVK/MoltenVK/GPUObjects/MVKDevice.h
 @@ -27,8 +27,13 @@
@@ -16892,7 +16895,7 @@ index 534a414f..88daf793 100644
  	}
  #endif
  
-@@ -1011,6 +1260,50 @@ public:
+@@ -1011,6 +1260,56 @@ public:
  #endif
  	}
  
@@ -16925,6 +16928,12 @@ index 534a414f..88daf793 100644
 +	 */
 +	id<MTLBinaryArchive> getBinaryArchive() { return _binaryArchive; }
 +
++	/**
++	 * Returns the binary archives a pipeline looks itself up in: the files read at launch, those written since, and
++	 * the archive pipelines are being added to now (getBinaryArchive()). Nil when there is none.
++	 */
++	NSArray<id<MTLBinaryArchive>>* getBinaryArchives();
++
 +	/** Returns the path of the implicit pipeline cache's file (empty when there is none), which other caches sit beside. */
 +	const std::string& getImplicitPipelineCachePath() const { return _implicitPipelineCachePath; }
 +
@@ -16943,7 +16952,7 @@ index 534a414f..88daf793 100644
  	bool hasResidencySet() {
  #if MVK_XCODE_16
  		return _residencySet != nil;
-@@ -1050,12 +1343,39 @@ public:
+@@ -1050,12 +1349,39 @@ public:
  		return _barrierFences[stage][index];
  	}
  
@@ -16983,7 +16992,7 @@ index 534a414f..88daf793 100644
  	MVKImage* addImage(MVKImage* mvkImg);
  	MVKImage* removeImage(MVKImage* mvkImg);
      void initPerformanceTracking();
-@@ -1076,6 +1396,8 @@ protected:
+@@ -1076,6 +1402,8 @@ protected:
  	void getDescriptorVariableDescriptorCountLayoutSupport(const VkDescriptorSetLayoutCreateInfo* pCreateInfo,
  														   VkDescriptorSetLayoutSupport* pSupport,
  														   VkDescriptorSetVariableDescriptorCountLayoutSupport* pVarDescSetCountSupport);
@@ -16992,7 +17001,7 @@ index 534a414f..88daf793 100644
  	bool readGPUCapturePipe() { char dummy; return _capturePipeFileDesc >= 0 && read(_capturePipeFileDesc, &dummy, 1) > 0; };
  
  	MVKPhysicalDevice* _physicalDevice = nullptr;
-@@ -1093,11 +1415,38 @@ protected:
+@@ -1093,11 +1421,38 @@ protected:
  
  	id<MTLFence> _barrierFences[kMVKBarrierStageCount][kMVKBarrierFenceCount];
  
@@ -17031,7 +17040,7 @@ index 534a414f..88daf793 100644
  	MVKSmallVector<MVKPrivateDataSlot*> _privateDataSlots;
  	MVKSmallVector<bool> _privateDataSlotsAvailability;
  	MVKSmallVector<MVKSemaphoreImpl*> _awaitingSemaphores;
-@@ -1105,16 +1454,77 @@ protected:
+@@ -1105,16 +1460,83 @@ protected:
  	MVKSmallVector<MVKVisibilityBuffer> _visibilityBuffers;
  	MVKLiveResourceSet _liveResources;
  	std::mutex _rezLock;
@@ -17062,8 +17071,14 @@ index 534a414f..88daf793 100644
 +	// counts the implicit cache's changes; the timer saves once a tick has seen none
 +	std::atomic<uint64_t> _implicitPipelineCacheChanges = 0;
 +	uint64_t _implicitPipelineCacheChangesSeen = 0;
-+	id<MTLBinaryArchive> _binaryArchive = nil;
++	id<MTLBinaryArchive> _binaryArchive = nil;	// retained; the one being filled, replaced on its queue at each save
++	NSArray<id<MTLBinaryArchive>>* _binaryArchives = nil;	// retained; replaced, never changed, under _binaryArchivesLock
++	std::mutex _binaryArchivesLock;
 +	std::string _binaryArchivePath;
++	// each save is a file of its own: <_binaryArchivePartPrefix><n><_binaryArchivePartSuffix>
++	std::string _binaryArchivePartPrefix;
++	std::string _binaryArchivePartSuffix;
++	std::string _binaryArchiveScratchDir;
 +	// adds (each a compile) and writes of the archive, apart from the implicit cache's queue so its writes keep up
 +	dispatch_queue_t _binaryArchiveQueue = nullptr;
 +	id<MTLBuffer> _mscTessellatorTables = nil;	// retained
@@ -17109,7 +17124,7 @@ index 534a414f..88daf793 100644
  	int _capturePipeFileDesc = -1;
  	bool _isPerformanceTracking = false;
  	bool _isCurrentlyAutoGPUCapturing = false;
-@@ -1165,12 +1575,15 @@ public:
+@@ -1165,12 +1587,15 @@ public:
  
  	/** Device features available and enabled. */
  	const VkPhysicalDeviceFeatures& getEnabledFeatures() const { return _device->_enabledFeatures; }
@@ -17127,7 +17142,7 @@ index 534a414f..88daf793 100644
  #include "MVKDeviceFeatureStructs.def"
  
  	/** Pointer to the Metal-specific features of the underlying physical device. */
-@@ -1275,6 +1688,62 @@ protected:
+@@ -1275,6 +1700,62 @@ protected:
  };
  
  
@@ -17191,7 +17206,7 @@ index 534a414f..88daf793 100644
  #pragma mark MVKDeviceObjectPool
  
 diff --git a/MoltenVK/MoltenVK/GPUObjects/MVKDevice.mm b/MoltenVK/MoltenVK/GPUObjects/MVKDevice.mm
-index 359f8a2b..092be8f7 100644
+index 359f8a2b..0ac88929 100644
 --- a/MoltenVK/MoltenVK/GPUObjects/MVKDevice.mm
 +++ b/MoltenVK/MoltenVK/GPUObjects/MVKDevice.mm
 @@ -18,9 +18,11 @@
@@ -18629,7 +18644,9 @@ index 359f8a2b..092be8f7 100644
  
 -void MVKDevice::encodeGPUAddressableBuffers(MVKUseResourceHelper& resources, MVKResourceUsageStages stage) {
 +void MVKDevice::invalidateGPUAddressableBufferIndex() {
-+	lock_guard<mutex> lock(_rezLock);
+ 	lock_guard<mutex> lock(_rezLock);
+-	for (auto& buff : _gpuAddressableBuffers) {
+-		resources.add(buff->getMTLBuffer(), stage, true);
 +	_gpuAddressableBufferIndexDirty = true;
 +	_gpuAddressableBufferGeneration++;
 +}
@@ -19074,9 +19091,7 @@ index 359f8a2b..092be8f7 100644
 +}
 +
 +MVKBuffer* MVKDevice::getBufferAtAddress(VkDeviceAddress address, VkDeviceSize& offset, VkDeviceSize requiredSize) {
- 	lock_guard<mutex> lock(_rezLock);
--	for (auto& buff : _gpuAddressableBuffers) {
--		resources.add(buff->getMTLBuffer(), stage, true);
++	lock_guard<mutex> lock(_rezLock);
 +	for (;;) {
 +		if (_gpuAddressableBufferIndexDirty) {
 +			_gpuAddressableBufferIndex.clear();
@@ -19617,7 +19632,7 @@ index 359f8a2b..092be8f7 100644
  }
  
  void MVKDevice::startAutoGPUCapture(MVKConfigAutoGPUCaptureScope autoGPUCaptureScope, id mtlCaptureObject) {
-@@ -5252,10 +6960,487 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -5252,10 +6960,697 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  		}
  	}
  
@@ -19740,6 +19755,15 @@ index 359f8a2b..092be8f7 100644
 +	}
 +}
 +
++// The least time between two saves of the binary archive, given how many this launch has made: none before the
++// first, then half the save interval (30 s), doubling up to 30 minutes. A game makes most of its pipelines in its
++// first minutes, which are written soon and often; an hour's play writes 8 files and each hour after it 2, where
++// a save at every pause in compiling wrote hundreds. The exit writes what the last gap held back.
++static double mvkBinaryArchiveSaveGapMS(uint32_t saves, double saveInterval) {
++	if (saves == 0) { return 0; }
++	return std::min(saveInterval / 2 * (double)(1u << std::min(saves - 1, 16u)), std::max(saveInterval, 30.0 * 60 * 1000));
++}
++
 +void MVKDevice::initImplicitPipelineCache() {
 +	std::string dir;
 +	if (const char* env = getenv("MVK_CONFIG_PIPELINE_CACHE_PATH")) {
@@ -19806,6 +19830,7 @@ index 359f8a2b..092be8f7 100644
 +	// was too rare: a game played for a few minutes and quit never wrote it).
 +	__block uint64_t lastSave = mvkGetTimestamp();
 +	__block uint64_t lastArchiveSave = lastSave;
++	__block uint32_t archiveSaves = 0;
 +	double saveInterval = (double)mvkGetEnvVarNumber("MVK_CONFIG_PIPELINE_CACHE_SAVE_INTERVAL", 60000);
 +	dispatch_source_set_event_handler(_implicitPipelineCacheTimer, ^{
 +		uint64_t changes = _implicitPipelineCacheChanges;
@@ -19816,7 +19841,12 @@ index 359f8a2b..092be8f7 100644
 +			saveImplicitPipelineCache();
 +			lastSave = mvkGetTimestamp();
 +		}
-+		if (_binaryArchiveDirty && !_binaryArchiveSaveQueued && (quiet || mvkGetElapsedMilliseconds(lastArchiveSave) >= saveInterval)) {
++		// each save of the archive is a file (initBinaryArchive()), so they are spaced further apart as the play goes on
++		double sinceArchiveSave = mvkGetElapsedMilliseconds(lastArchiveSave);
++		double archiveGap = mvkBinaryArchiveSaveGapMS(archiveSaves, saveInterval);
++		if (_binaryArchiveDirty && !_binaryArchiveSaveQueued && sinceArchiveSave >= archiveGap &&
++			(quiet || sinceArchiveSave >= std::max(saveInterval, archiveGap))) {
++			archiveSaves++;
 +			_binaryArchiveSaveQueued = true;
 +			dispatch_async(_binaryArchiveQueue, ^{
 +				saveBinaryArchive();
@@ -19840,7 +19870,8 @@ index 359f8a2b..092be8f7 100644
 +// this app's own files are swept:
 +// - pipeline caches (<app>-<key>.mvkpc) of other build keys, once unused for 3 days (a build rolled back to finds its own);
 +// - converted shaders kept under a build key (<app>-<key>.mvkpc.msc/, where they were before <app>.msc/);
-+// - archives of other OS builds (<app>-<build>-<gpu>.metalarchive), and archives named by build key;
++// - archives of other OS builds (<app>-<build>-<gpu>.metalarchive, <app>-<build>-s<n>-<gpu>.metalarchive), and archives
++//   named by build key;
 +// - <app>.msc/ beyond 512 MB, the least recently written first, down to 384 MB.
 +static void mvkPruneShaderCaches(const std::string& dir, const std::string& app, const std::string& key,
 +								 const std::string& archivePath, const std::string& mscDir) {
@@ -19885,9 +19916,17 @@ index 359f8a2b..092be8f7 100644
 +				} else if (endsWith(rest, ".mvkpc.msc") && isKey(rest.substr(0, rest.size() - 10))) {
 +					remove = true;
 +				} else if (endsWith(rest, ".metalarchive") && !gpuSuffix.empty() && endsWith(rest, gpuSuffix.c_str()) && name != archiveName) {
-+					std::string head = rest.substr(0, rest.size() - gpuSuffix.size());		// "<build>" or "<key>-<build>"
++					std::string head = rest.substr(0, rest.size() - gpuSuffix.size());		// "<build>", "<key>-<build>" or "<build>-s<n>"
 +					size_t dash = head.find('-');
-+					remove = isWord(head) || (dash == 16 && isKey(head.substr(0, 16)) && isWord(head.substr(17)));
++					size_t part = head.rfind("-s");
++					if (part != std::string::npos && part + 2 < head.size() &&
++						std::all_of(head.begin() + part + 2, head.end(), [](char c) { return isdigit((unsigned char)c); })) {
++						// one save's file: this OS build's are kept
++						std::string build = archiveName.substr(prefix.size(), archiveName.size() - prefix.size() - gpuSuffix.size());
++						remove = isWord(head.substr(0, part)) && head.substr(0, part) != build;
++					} else {
++						remove = isWord(head) || (dash == 16 && isKey(head.substr(0, 16)) && isWord(head.substr(17)));
++					}
 +				}
 +				if (remove && [fm removeItemAtPath: @(path.c_str()) error: nil]) {
 +					MVKBaseObject::reportMessage(nullptr, MVK_CONFIG_LOG_LEVEL_INFO, "Removed the unused shader cache %s.", path.c_str());
@@ -19923,7 +19962,105 @@ index 359f8a2b..092be8f7 100644
 +	});
 +}
 +
++// Metal's archiver leaves a folder of its working files (gpuarchiver-<id>, megabytes each) in the user's cache
++// folder at every save, under the app's bundle identifier when it has one, and never removes it: a game's saves
++// added up to gigabytes there.
++static std::string mvkBinaryArchiveScratchDir() {
++	char cache[PATH_MAX] = {};
++	if ( !confstr(_CS_DARWIN_USER_CACHE_DIR, cache, sizeof(cache)) || !cache[0] ) { return ""; }
++	std::string dir = cache;	// ends with a slash
++	@autoreleasepool {
++		if (NSString* bundleID = NSBundle.mainBundle.bundleIdentifier) { dir += std::string(bundleID.UTF8String) + "/"; }
++	}
++	return dir + "com.apple.gpuarchiver";
++}
++
++// Removes the working folders left by saves that ended an hour ago or more: none of them is read again (an archive
++// that was saved is looked up in, and loaded from its file, without its folder), and no save takes that long, so
++// a save going on in another process of this app is left alone. Called at launch and after each save.
++static void mvkSweepBinaryArchiveScratch(const std::string& dir) {
++	if (dir.empty()) { return; }
++	@autoreleasepool {
++		NSFileManager* fm = [NSFileManager defaultManager];
++		NSString* nsDir = @(dir.c_str());
++		NSDate* now = [NSDate date];
++		for (NSString* name in [fm contentsOfDirectoryAtPath: nsDir error: nil]) {
++			if ( ![name hasPrefix: @"gpuarchiver-"] ) { continue; }
++			NSString* path = [nsDir stringByAppendingPathComponent: name];
++			NSDate* modified = [fm attributesOfItemAtPath: path error: nil].fileModificationDate;
++			if (modified && [now timeIntervalSinceDate: modified] > 3600) { [fm removeItemAtPath: path error: nil]; }
++		}
++	}
++}
++
++// Files a save was writing when its process died (saveBinaryArchive()), an hour old or more.
++static void mvkSweepBinaryArchiveTemps(const std::string& prefix) {
++	size_t slash = prefix.rfind('/');
++	if (slash == std::string::npos) { return; }
++	std::string dir = prefix.substr(0, slash), namePrefix = prefix.substr(slash + 1);
++	@autoreleasepool {
++		time_t now = time(nullptr);
++		for (NSString* nsName in [[NSFileManager defaultManager] contentsOfDirectoryAtPath: @(dir.c_str()) error: nil]) {
++			std::string name = nsName.UTF8String;
++			if (name.size() <= namePrefix.size() + 4 || name.compare(0, namePrefix.size(), namePrefix) != 0 ||
++				name.compare(name.size() - 4, 4, ".tmp") != 0) { continue; }
++			std::string path = dir + "/" + name;
++			struct stat st;
++			if (stat(path.c_str(), &st) == 0 && now - st.st_mtime > 3600) { unlink(path.c_str()); }
++		}
++	}
++}
++
++// The files of the binary archive: path, index (-1 for the single file earlier builds wrote), size and age.
++struct MVKBinaryArchivePart {
++	std::string path;
++	int64_t index;
++	uint64_t size;
++	time_t modified;
++};
++
++static std::vector<MVKBinaryArchivePart> mvkListBinaryArchiveParts(const std::string& single, const std::string& prefix,
++																	  const std::string& suffix) {
++	std::vector<MVKBinaryArchivePart> parts;
++	struct stat st;
++	if (stat(single.c_str(), &st) == 0) { parts.push_back({ single, -1, (uint64_t)st.st_size, st.st_mtime }); }
++	size_t slash = prefix.rfind('/');
++	if (slash == std::string::npos) { return parts; }
++	std::string dir = prefix.substr(0, slash), namePrefix = prefix.substr(slash + 1);
++	@autoreleasepool {
++		for (NSString* nsName in [[NSFileManager defaultManager] contentsOfDirectoryAtPath: @(dir.c_str()) error: nil]) {
++			std::string name = nsName.UTF8String;
++			if (name.size() <= namePrefix.size() + suffix.size() || name.compare(0, namePrefix.size(), namePrefix) != 0 ||
++				name.compare(name.size() - suffix.size(), suffix.size(), suffix) != 0) { continue; }
++			std::string number = name.substr(namePrefix.size(), name.size() - namePrefix.size() - suffix.size());
++			if (number.size() > 9 || !std::all_of(number.begin(), number.end(), [](char c) { return isdigit((unsigned char)c); })) { continue; }
++			std::string path = dir + "/" + name;
++			if (stat(path.c_str(), &st) == 0) { parts.push_back({ path, atoll(number.c_str()), (uint64_t)st.st_size, st.st_mtime }); }
++		}
++	}
++	std::sort(parts.begin(), parts.end(), [](auto& a, auto& b) { return a.index < b.index; });
++	return parts;
++}
++
++// Past these, files are removed at launch: the smallest first when there are too many, then the least recently
++// written when they are too large together. A pipeline that was in one is compiled again when the game next makes
++// it, and goes into a file with the others of that play, so many small files become a few larger ones (a play
++// writes few: mvkBinaryArchiveSaveGapMS()). Hundreds of files cost nothing: 600 load in 25 ms, hold no file
++// descriptor, and a lookup among them takes 0.05 ms where one archive takes 0.03.
++static constexpr size_t kMVKBinaryArchiveMaxParts = 256;
++static constexpr size_t kMVKBinaryArchiveKeptParts = 192;
++static constexpr uint64_t kMVKBinaryArchiveMaxBytes = 1024ull * MEBI;
++static constexpr uint64_t kMVKBinaryArchiveKeptBytes = 768ull * MEBI;
++
 +// The archive is per OS build and GPU as well: Metal refuses one another compiler or GPU made.
++//
++// It is many files, one for each save (<app>-<build>-s<n>-<gpu>.metalarchive), because Metal can't be trusted to
++// save one archive twice: when a later save holds a pipeline that shares a shader with a pipeline of an earlier
++// save (the same shaders with another attachment format, say, which is most of what a game makes after its first
++// minutes), serializing fails ("expecting 'fragment' stage in pipeline no. N", "missing 'vertex' stage ...") and
++// every pipeline added since the save before is dropped from the archive without a word, so each launch compiled
++// their GPU code again. A new archive that is saved once has never failed, whatever the others hold, and looking a
++// pipeline up in dozens of archives costs what looking it up in one does.
 +void MVKDevice::initBinaryArchive(const std::string& basePath) {
 +	if ( !mvkGetEnvVarNumber("MVK_CONFIG_BINARY_ARCHIVE", 1) ) { return; }
 +	// MetalSharp: utility QoS, so Metal's compiler service takes the archive's adds (each compiles its pipeline
@@ -19935,23 +20072,72 @@ index 359f8a2b..092be8f7 100644
 +	sysctlbyname("kern.osversion", build, &size, nullptr, 0);
 +	std::string gpu = _physicalDevice->getMTLDevice().name.UTF8String;
 +	for (char& c : gpu) { if ( !isalnum((unsigned char)c) ) { c = '_'; } }
-+	_binaryArchivePath = basePath + "-" + build + "-" + gpu + ".metalarchive";
-+	if (_quarantineCaches) { mvkSetCacheAside(_binaryArchivePath); }
++	_binaryArchivePath = basePath + "-" + build + "-" + gpu + ".metalarchive";	// what earlier builds wrote: read, not written
++	_binaryArchivePartPrefix = basePath + "-" + build + "-s";
++	_binaryArchivePartSuffix = "-" + gpu + ".metalarchive";
++	_binaryArchiveScratchDir = mvkBinaryArchiveScratchDir();
++
++	std::vector<MVKBinaryArchivePart> parts = mvkListBinaryArchiveParts(_binaryArchivePath, _binaryArchivePartPrefix, _binaryArchivePartSuffix);
++	if (_quarantineCaches) {
++		// the launch before this one ended in its first frames: nothing it could have read is read again
++		for (auto& part : parts) { mvkSetCacheAside(part.path); }
++		parts.clear();
++	}
++	auto removeWhile = [&parts](auto before, auto enough) {
++		std::sort(parts.begin(), parts.end(), before);
++		while ( !parts.empty() && !enough() ) {
++			unlink(parts.front().path.c_str());
++			parts.erase(parts.begin());
++		}
++	};
++	auto totalBytes = [&parts] {
++		uint64_t total = 0;
++		for (auto& part : parts) { total += part.size; }
++		return total;
++	};
++	size_t partsFound = parts.size();
++	if (parts.size() > kMVKBinaryArchiveMaxParts) {
++		removeWhile([](auto& a, auto& b) { return a.size < b.size; }, [&parts] { return parts.size() <= kMVKBinaryArchiveKeptParts; });
++	}
++	if (totalBytes() > kMVKBinaryArchiveMaxBytes) {
++		removeWhile([](auto& a, auto& b) { return a.modified < b.modified; }, [&] { return totalBytes() <= kMVKBinaryArchiveKeptBytes; });
++	}
 +
 +	@autoreleasepool {
-+		NSError* err = nil;
-+		MTLBinaryArchiveDescriptor* desc = [[MTLBinaryArchiveDescriptor new] autorelease];
-+		bool exists = access(_binaryArchivePath.c_str(), R_OK) == 0;
-+		if (exists) { desc.url = [NSURL fileURLWithPath: @(_binaryArchivePath.c_str())]; }
-+		_binaryArchive = [_physicalDevice->getMTLDevice() newBinaryArchiveWithDescriptor: desc error: &err];	// retained
-+		if ( !_binaryArchive && exists ) {
-+			MVKLogWarn("Binary archive %s can't be loaded (%s), starting a new one.", _binaryArchivePath.c_str(), err.localizedDescription.UTF8String);
-+			unlink(_binaryArchivePath.c_str());
-+			desc.url = nil;
-+			_binaryArchive = [_physicalDevice->getMTLDevice() newBinaryArchiveWithDescriptor: desc error: &err];	// retained
++		id<MTLDevice> mtlDev = _physicalDevice->getMTLDevice();
++		NSMutableArray<id<MTLBinaryArchive>>* archives = [NSMutableArray array];
++		uint64_t bytes = 0;
++		for (auto& part : parts) {
++			NSError* err = nil;
++			MTLBinaryArchiveDescriptor* desc = [[MTLBinaryArchiveDescriptor new] autorelease];
++			desc.url = [NSURL fileURLWithPath: @(part.path.c_str())];
++			id<MTLBinaryArchive> archive = [[mtlDev newBinaryArchiveWithDescriptor: desc error: &err] autorelease];
++			if (archive) {
++				[archives addObject: archive];
++				bytes += part.size;
++			} else {
++				MVKLogWarn("Binary archive %s can't be loaded (%s): removed.", part.path.c_str(), err.localizedDescription.UTF8String);
++				unlink(part.path.c_str());
++			}
 +		}
-+		if (_binaryArchive) { MVKLogInfo("Binary archive %s: %s.", _binaryArchivePath.c_str(), exists ? "loaded" : "new"); }
++		NSError* err = nil;
++		_binaryArchive = [mtlDev newBinaryArchiveWithDescriptor: [[MTLBinaryArchiveDescriptor new] autorelease] error: &err];	// retained
++		if ( !_binaryArchive ) { return; }
++		[archives addObject: _binaryArchive];
++		_binaryArchives = [archives copy];	// retained
++		MVKLogInfo("Binary archive %s<n>%s: %zu files loaded, %llu MB%s.", _binaryArchivePartPrefix.c_str(), _binaryArchivePartSuffix.c_str(),
++				   (size_t)archives.count - 1, bytes / MEBI, partsFound > parts.size() ? " (others removed to keep it small)" : "");
 +	}
++	std::string scratchDir = _binaryArchiveScratchDir, partPrefix = _binaryArchivePartPrefix;
++	dispatch_async(_binaryArchiveQueue, ^{
++		mvkSweepBinaryArchiveScratch(scratchDir);
++		mvkSweepBinaryArchiveTemps(partPrefix);
++	});
++}
++
++NSArray<id<MTLBinaryArchive>>* MVKDevice::getBinaryArchives() {
++	std::lock_guard<std::mutex> lock(_binaryArchivesLock);
++	return [[_binaryArchives retain] autorelease];
 +}
 +
 +// Stands in for the binary archive when a pipeline is added to it, and leaves out render pipelines without a
@@ -19998,7 +20184,6 @@ index 359f8a2b..092be8f7 100644
 +		_binaryArchivePending--;
 +		return;
 +	}
-+	id<MTLBinaryArchive> archive = [_binaryArchive retain];
 +	BOOL (^work)(id<MTLBinaryArchive>, NSError**) = [add copy];
 +	dispatch_async(_binaryArchiveQueue, ^{
 +		// Let the app's own compiles go first.
@@ -20009,14 +20194,15 @@ index 359f8a2b..092be8f7 100644
 +		if ( !_binaryArchiveClosing ) {
 +			@autoreleasepool {
 +				MVKBinaryArchiveFilter* filter = [MVKBinaryArchiveFilter alloc];
-+				filter->_archive = archive;
++				// the archive being filled now, not the one that was when the pipeline was compiled: a save in
++				// between replaced it (saveBinaryArchive(), on this queue), and that one is never written again
++				filter->_archive = _binaryArchive;
 +				NSError* err = nil;
 +				if (work((id<MTLBinaryArchive>)filter, &err)) { _binaryArchiveDirty = true; }
 +				[filter release];
 +			}
 +		}
 +		[work release];
-+		[archive release];
 +		_binaryArchivePending--;
 +	});
 +}
@@ -20065,16 +20251,55 @@ index 359f8a2b..092be8f7 100644
 +	}
 +}
 +
++// Writes what was added since the last save as a file of its own, and starts a new archive for what comes next
++// (initBinaryArchive() says why). Pipelines keep being looked up in what was written, through an archive loaded
++// from the file, which maps it where the one that was filled holds all of its code in memory.
 +void MVKDevice::saveBinaryArchive() {
 +	_binaryArchiveDirty = false;
 +	@autoreleasepool {
-+		std::string tmp = _binaryArchivePath + ".tmp";
++		id<MTLDevice> mtlDev = _physicalDevice->getMTLDevice();
++		int64_t next = 0;
++		for (auto& part : mvkListBinaryArchiveParts(_binaryArchivePath, _binaryArchivePartPrefix, _binaryArchivePartSuffix)) {
++			next = std::max(next, part.index + 1);
++		}
++		// Another device of this process, or another process of this app, may be saving now and have counted the
++		// same files: the file is written under a name of this device's own and takes the first number that is free.
++		std::string tmp = _binaryArchivePartPrefix + std::to_string(getpid()) + "-" + std::to_string((uintptr_t)this) + ".tmp";
++		std::string path = tmp;
++		// never without the error: Metal writes to it unchecked when the archive can't be serialized
 +		NSError* err = nil;
-+		if ([_binaryArchive serializeToURL: [NSURL fileURLWithPath: @(tmp.c_str())] error: &err]) {
-+			rename(tmp.c_str(), _binaryArchivePath.c_str());
++		bool written = [_binaryArchive serializeToURL: [NSURL fileURLWithPath: @(tmp.c_str())] error: &err];
++		if (written) {
++			written = false;
++			for (int tries = 0; tries < 64 && !written; tries++, next++) {
++				path = _binaryArchivePartPrefix + std::to_string(next) + _binaryArchivePartSuffix;
++				written = renamex_np(tmp.c_str(), path.c_str(), RENAME_EXCL) == 0;
++				// a volume that can't rename that way (exFAT, a network share)
++				if ( !written && errno == ENOTSUP ) { written = access(path.c_str(), F_OK) != 0 && rename(tmp.c_str(), path.c_str()) == 0; }
++				if ( !written && errno != EEXIST && errno != ENOTSUP ) { break; }
++			}
++		}
++		id<MTLBinaryArchive> saved = _binaryArchive;	// what the list holds in its place from here on
++		if (written) {
++			MTLBinaryArchiveDescriptor* desc = [[MTLBinaryArchiveDescriptor new] autorelease];
++			desc.url = [NSURL fileURLWithPath: @(path.c_str())];
++			if (id<MTLBinaryArchive> loaded = [[mtlDev newBinaryArchiveWithDescriptor: desc error: nil] autorelease]) { saved = loaded; }
 +		} else {
 +			unlink(tmp.c_str());
-+			MVKLogWarn("Binary archive %s can't be written: %s", _binaryArchivePath.c_str(), err.localizedDescription.UTF8String);
++			MVKLogWarn("Binary archive %s can't be written: %s", path.c_str(), err ? err.localizedDescription.UTF8String : strerror(errno));
++		}
++		mvkSweepBinaryArchiveScratch(_binaryArchiveScratchDir);
++
++		id<MTLBinaryArchive> fresh = [mtlDev newBinaryArchiveWithDescriptor: [[MTLBinaryArchiveDescriptor new] autorelease] error: &err];	// retained
++		if (fresh) {
++			NSMutableArray<id<MTLBinaryArchive>>* archives = [NSMutableArray array];
++			std::lock_guard<std::mutex> lock(_binaryArchivesLock);
++			for (id<MTLBinaryArchive> archive in _binaryArchives) { [archives addObject: archive == _binaryArchive ? saved : archive]; }
++			[archives addObject: fresh];
++			[_binaryArchives release];
++			_binaryArchives = [archives copy];	// retained
++			[_binaryArchive release];
++			_binaryArchive = fresh;
 +		}
 +	}
 +}
@@ -20105,7 +20330,7 @@ index 359f8a2b..092be8f7 100644
  // Perf stats that last the duration of the app process.
  static MVKPerformanceStatistics _processPerformanceStats = {};
  
-@@ -5267,7 +7452,11 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -5267,7 +7662,11 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  void MVKDevice::initConfiguration() {
  	bool needsLiveTrackingForCopy = _physicalDevice->_isUsingMetalArgumentBuffers && _physicalDevice->_metalFeatures.needsArgumentBufferEncoders;
  	bool needsLiveTrackingForEncode = !hasResidencySet() && (getMVKConfig().liveCheckAllResources || _enabledDescriptorIndexingFeatures.descriptorBindingPartiallyBound);
@@ -20118,7 +20343,7 @@ index 359f8a2b..092be8f7 100644
  }
  
  void MVKDevice::initPhysicalDevice(MVKPhysicalDevice* physicalDevice, const VkDeviceCreateInfo* pCreateInfo) {
-@@ -5575,7 +7764,62 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -5575,7 +7974,62 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  	}
  }
  
@@ -20181,7 +20406,7 @@ index 359f8a2b..092be8f7 100644
  	if (_isPerformanceTracking) {
  		auto perfLogStyle = getMVKConfig().activityPerformanceLoggingStyle;
  		if (perfLogStyle == MVK_CONFIG_ACTIVITY_PERFORMANCE_LOGGING_STYLE_DEVICE_LIFETIME) {
-@@ -5591,16 +7835,39 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -5591,16 +8045,40 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  	for (auto& queues : _queuesByQueueFamilyIndex) {
  		mvkDestroyContainerContents(queues);
  	}
@@ -20201,6 +20426,7 @@ index 359f8a2b..092be8f7 100644
 +			dispatch_release(_binaryArchiveQueue);
 +		}
 +		[_binaryArchive release];
++		[_binaryArchives release];
 +		_implicitPipelineCache->destroy();
 +		dispatch_release(_implicitPipelineCacheTimer);
 +		dispatch_release(_implicitPipelineCacheQueue);
@@ -22072,7 +22298,7 @@ index e385e9bd..fce84a10 100644
  #pragma mark Construction
  
 diff --git a/MoltenVK/MoltenVK/GPUObjects/MVKPipeline.mm b/MoltenVK/MoltenVK/GPUObjects/MVKPipeline.mm
-index 47bbd4fc..6064cc04 100644
+index 47bbd4fc..cc11a315 100644
 --- a/MoltenVK/MoltenVK/GPUObjects/MVKPipeline.mm
 +++ b/MoltenVK/MoltenVK/GPUObjects/MVKPipeline.mm
 @@ -21,12 +21,16 @@
@@ -22849,7 +23075,7 @@ index 47bbd4fc..6064cc04 100644
 +	// so a lookup for them can't hit and only costs a synchronous call before the compile.
 +	if (archive && (isMesh || ![(MTLRenderPipelineDescriptor*)desc fragmentFunction])) { archive = nil; }
 +	if (archive) {
-+		[desc setBinaryArchives: @[archive]];
++		[desc setBinaryArchives: device->getBinaryArchives()];
 +		id<MTLRenderPipelineState> ps = isMesh
 +			? [mtlDev newRenderPipelineStateWithMeshDescriptor: desc options: MTLPipelineOptionFailOnBinaryArchiveMiss
 +													reflection: nil error: nil]
@@ -22895,7 +23121,7 @@ index 47bbd4fc..6064cc04 100644
 +	id<MTLBinaryArchive> archive = device->getBinaryArchive();
 +	MTLComputePipelineDescriptor* desc = [descriptor copy];	// released by the handler, or here
 +	if (archive) {
-+		desc.binaryArchives = @[archive];
++		desc.binaryArchives = device->getBinaryArchives();
 +		id<MTLComputePipelineState> ps = [mtlDev newComputePipelineStateWithDescriptor: desc
 +																			   options: MTLPipelineOptionFailOnBinaryArchiveMiss
 +																			reflection: nil
@@ -23080,7 +23306,7 @@ index 47bbd4fc..6064cc04 100644
 +	id<MTLBinaryArchive> archive = mvkDev->getBinaryArchive();
 +	id<MTLRenderPipelineState> state = nil;
 +	if (archive) {
-+		desc.binaryArchives = @[archive];
++		desc.binaryArchives = mvkDev->getBinaryArchives();
 +		state = [getMTLDevice() newRenderPipelineStateWithDescriptor: desc
 +															 options: MTLPipelineOptionFailOnBinaryArchiveMiss
 +														  reflection: nil
@@ -25287,7 +25513,7 @@ index 47bbd4fc..6064cc04 100644
 +		MVKDevice* mvkDev = getDevice();
 +		id<MTLBinaryArchive> archive = mvkDev->getBinaryArchive();
 +		if (archive) {
-+			_mtlIndirectDescriptor.binaryArchives = @[archive];
++			_mtlIndirectDescriptor.binaryArchives = mvkDev->getBinaryArchives();
 +			_mtlIndirectPipelineState = [getMTLDevice() newComputePipelineStateWithDescriptor: _mtlIndirectDescriptor
 +																					  options: MTLPipelineOptionFailOnBinaryArchiveMiss
 +																				   reflection: nil
@@ -26403,7 +26629,7 @@ index 47bbd4fc..6064cc04 100644
 +	MVKDevice* mvkDev = getDevice();
 +	// MetalSharp: depth-only pipelines are never in the archive (MVKBinaryArchiveFilter), so no lookup
 +	id<MTLBinaryArchive> archive = mtlRPLDesc.fragmentFunction ? mvkDev->getBinaryArchive() : nil;
-+	if (archive) { mtlRPLDesc.binaryArchives = @[archive]; }
++	if (archive) { mtlRPLDesc.binaryArchives = mvkDev->getBinaryArchives(); }
  	compile(lock, ^{
  		auto mtlDev = getMTLDevice();
 +		if (archive) {
@@ -26439,7 +26665,7 @@ index 47bbd4fc..6064cc04 100644
 +	MVKDevice* mvkDev = getDevice();
 +	// MetalSharp: mesh pipelines are never in the archive (MVKBinaryArchiveFilter), so no lookup
 +	id<MTLBinaryArchive> archive = nil;
-+	if (archive) { mtlRPLDesc.binaryArchives = @[archive]; }
++	if (archive) { mtlRPLDesc.binaryArchives = mvkDev->getBinaryArchives(); }
 +	compile(lock, ^{
 +		auto mtlDev = getMTLDevice();
 +		if (archive) {
@@ -26481,7 +26707,7 @@ index 47bbd4fc..6064cc04 100644
  
 +	MVKDevice* mvkDev = getDevice();
 +	id<MTLBinaryArchive> archive = mvkDev->getBinaryArchive();
-+	if (archive) { plDesc.binaryArchives = @[archive]; }
++	if (archive) { plDesc.binaryArchives = mvkDev->getBinaryArchives(); }
  	compile(lock, ^{
  		auto mtlDev = getMTLDevice();
 +		if (archive) {
@@ -26764,7 +26990,7 @@ index 665c5484..95ce705a 100644
  };
 -
 diff --git a/MoltenVK/MoltenVK/GPUObjects/MVKQueryPool.mm b/MoltenVK/MoltenVK/GPUObjects/MVKQueryPool.mm
-index e5d4baeb..81d8f926 100644
+index e5d4baeb..a3cc9819 100644
 --- a/MoltenVK/MoltenVK/GPUObjects/MVKQueryPool.mm
 +++ b/MoltenVK/MoltenVK/GPUObjects/MVKQueryPool.mm
 @@ -20,6 +20,7 @@
@@ -27060,7 +27286,7 @@ index e5d4baeb..81d8f926 100644
 +}
 +
 +void MVKTransformFeedbackQueryPool::endQuery(uint32_t query, MVKCommandEncoder* cmdEncoder) {
-+	cmdEncoder->endTransformFeedbackQuery(getResultGPUAddress(query));
++	cmdEncoder->endTransformFeedbackQuery(this, query, getResultGPUAddress(query));
 +	MVKQueryPool::endQuery(query, cmdEncoder);
 +}
 +
