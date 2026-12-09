@@ -1,0 +1,24 @@
+#version 450
+// coopmat.c: as coopmat_f32.comp, with the dimensions specialization constants. Their defaults (1) are not a size
+// Metal's SIMD-group matrices have, so the shader only compiles specialized.
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+layout(local_size_x = 32) in;
+layout(constant_id = 0) const uint M = 1;
+layout(constant_id = 1) const uint N = 1;
+layout(constant_id = 2) const uint K = 1;
+layout(std430, binding = 0) readonly buffer A { float a[]; };
+layout(std430, binding = 1) readonly buffer B { float b[]; };
+layout(std430, binding = 2) readonly buffer C { float c[]; };
+layout(std430, binding = 3) writeonly buffer D { float d[]; };
+void main()
+{
+    coopmat<float, gl_ScopeSubgroup, M, K, gl_MatrixUseA> ma;
+    coopmat<float, gl_ScopeSubgroup, K, N, gl_MatrixUseB> mb;
+    coopmat<float, gl_ScopeSubgroup, M, N, gl_MatrixUseAccumulator> mc;
+    coopMatLoad(ma, a, 0, K, gl_CooperativeMatrixLayoutRowMajor);
+    coopMatLoad(mb, b, 0, N, gl_CooperativeMatrixLayoutRowMajor);
+    coopMatLoad(mc, c, 0, N, gl_CooperativeMatrixLayoutRowMajor);
+    mc = coopMatMulAdd(ma, mb, mc);
+    coopMatStore(mc, d, 0, N, gl_CooperativeMatrixLayoutRowMajor);
+}
