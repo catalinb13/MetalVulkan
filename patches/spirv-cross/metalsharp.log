@@ -1,3 +1,4 @@
+b1a2ab15 MSL: a geometry pipeline's vertex stage takes vertex buffers a draw gives by address, and reads gl_DrawID
 8c24a000 MSL: a bfloat16 specialization constant is a ushort function constant
 f94a2482 MSL: a bfloat16 constant is constructed as bfloat
 cd25f085 MSL: a ray generation shader's function that reads its launch ID or size takes them as uint3
