@@ -1,3 +1,8 @@
+a072bf13 fix: msl bda convert utoptr aliasing
+1a143fcb MSL: Preserve negative zero in precise multiplication
+a940c28f MSL: Fix ambiguous maybe_get call on MSVC
+6fdd31e8 MSL: Add cooperative matrix spec constant and access chain tests
+4f18d6b7 MSL: Support spec constant scope and dimensions for cooperative matrices
 38b167ca MSL: Pass emulated sampler reduction words to helper functions
 c46f8249 MSL: mesh outputs that are arrays per vertex or primitive take their element
 f657a8bd MSL: read an out-of-range constant buffer element from the zero constant only when the access ends on it

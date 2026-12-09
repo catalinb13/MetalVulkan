@@ -1,4 +1,5 @@
-/* GPU test: a draw after vkCmdClearAttachments in a render pass still reads descriptor set 0.
+/* GPU test: a draw after vkCmdClearAttachments in a render pass still reads descriptor set 0, and a 32-bit integer
+ * attachment is cleared to the exact values (they reach the clear shader as bits, not floats).
  * The clear is a helper draw that leaves its colors at buffer 0 of the vertex and fragment stages, where
  * set 0 is bound: the next draw has to bind the set again, whether or not the application binds it again. */
 #include "vkcommon.h"
@@ -88,6 +89,36 @@ int main(int argc, char **argv)
                 snprintf(what, sizeof(what), "%s x %d channel %d", rebind ? "set bound again" : "set kept", x, i);
                 EXPECT_EQ(what, ((uint8_t *)rb.map)[(8 * 16 + x) * 4 + i], x < 8 ? cleared[i] : drawn[i]);
             }
+        }
+    }
+
+    /* A 32-bit integer attachment is cleared to the exact values asked for, which a float (24 bits of mantissa)
+     * cannot all hold: 16777217 passed through a float becomes 16777216. */
+    static const VkFormat int_formats[2] = { VK_FORMAT_R32G32B32A32_UINT, VK_FORMAT_R32G32B32A32_SINT };
+    static const uint32_t int_values[2][4] = {
+        { 16777217u, 0xffffffffu, 0x80000001u, 3u },
+        { (uint32_t)-16777217, 0x80000001u /* INT32_MIN + 1 */, 0x7fffffffu, (uint32_t)-1 },
+    };
+    for (int f = 0; f < 2; f++)
+    {
+        struct vkimg img = vkctx_image(&c, int_formats[f], 16, 16, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                                       VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+        VkCommandBuffer cb = vkctx_begin(&c);
+        vkctx_barrier(cb, img.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        vkctx_begin_rendering(cb, &img);
+        VkClearAttachment ca = { VK_IMAGE_ASPECT_COLOR_BIT, 0 };
+        memcpy(ca.clearValue.color.uint32, int_values[f], sizeof(int_values[f]));
+        VkClearRect cr = { { { 0, 0 }, { 16, 16 } }, 0, 1 };
+        vkCmdClearAttachments(cb, 1, &ca, 1, &cr);
+        vkCmdEndRendering(cb);
+        vkctx_barrier(cb, img.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        struct vkbuf rb = vkctx_readback(&c, cb, &img, 16);
+        vkctx_submit(&c, cb);
+        char what[96];
+        for (int i = 0; i < 4; i++)
+        {
+            snprintf(what, sizeof(what), "%s clear channel %d", f ? "SINT" : "UINT", i);
+            EXPECT_EQ(what, ((uint32_t *)rb.map)[(8 * 16 + 5) * 4 + i], int_values[f][i]);
         }
     }
     printf("%s (%d failures)\n", failures ? "FAIL" : "PASS", failures);

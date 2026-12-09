@@ -244,6 +244,14 @@ two turn ray tracing on and test the Metal 3 paths:
 | `MVK_CONFIG_ENABLE_EXPERIMENTAL_RAY_TRACING=1` | Turn on MoltenVK's ray tracing pipelines: feature level 12_2 and DXR 1.1. |
 | `METALSHARP_METAL_VERSION=3` | Run MoltenVK as on macOS 14 and 15 (no MSL 4.0, Metal 4 family features, sampler reduction or sparse resources), to test the Metal 3 paths on a newer system. |
 
+### Cooperative matrices
+
+On Apple7 GPUs and later, with macOS 14 or later, MoltenVK offers `VK_KHR_cooperative_matrix` and
+`VK_KHR_shader_bfloat16` for native Vulkan programs (machine learning runtimes such as ncnn and llama.cpp's Vulkan
+backend). A cooperative matrix becomes a Metal `simdgroup_matrix`: 8x8x8, in subgroup scope, in compute shaders only.
+The types it reports are FP16 x FP16 + FP16, FP16 x FP16 + FP32, FP32 x FP32 + FP32, BF16 x BF16 + BF16 and
+BF16 x BF16 + FP32. Matrix sizes may be specialization constants. Direct3D games don't use them.
+
 ## CPU paths on Apple Silicon
 
 The arm64 package's ARM64X builds have no SSE2, so VKD3D-Proton's and DXVK's SIMD paths run on NEON there: descriptor
