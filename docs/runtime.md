@@ -84,6 +84,14 @@ launch, in the background, pipeline caches of other MoltenVK builds unused for 3
 macOS builds are removed, and `<app>.msc/` is cut back to 384 MB when it passes 512 MB, the files used longest ago
 first.
 
+The binary archive is a set of files, `<app>-<macOS build>-s<n>-<gpu>.metalarchive`, one for each time it is written
+(soon after the first pipelines, then 30 seconds later at the earliest, the wait doubling up to 30 minutes, and at
+exit). Metal fails to write an archive a second time once it holds two pipelines that share a shader, and drops what
+was added in between, so no archive is written twice. All of a game's files are read at launch; past 256 files or
+1 GB the smallest, then the oldest, are removed. The working folders Metal's archiver leaves behind at each write
+(`com.apple.gpuarchiver/gpuarchiver-*` in the user's cache folder, under the app's bundle identifier) are removed
+once they are an hour old.
+
 A shader still converting when the process died twice is converted no more: its pipelines use SPIR-V from then on
 (listed in `<app>.msc-deny`). If three launches in a row end before presenting 300 frames, without reaching `exit()`,
 the game's caches are set aside (renamed `.quarantine`) and built again.
