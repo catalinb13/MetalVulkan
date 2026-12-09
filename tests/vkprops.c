@@ -46,6 +46,20 @@ int main(int argc, char** argv) {
     else if (!strcmp(which, "xfb")) p.pNext = &xfb;
     else if (!strcmp(which, "layered")) { p.pNext = &list; }
     else if (!strcmp(which, "layered-nonested")) { layered.pNext = NULL; p.pNext = &list; }
+    if (!strncmp(which, "layered", 7) && argc > 2) {
+        /* As VKD3D-Proton's chain is: longer than the 2048 bytes Wine's thunk converts on its stack, so the structures
+         * past them are converted in malloc'd memory, which earlier queries (argv[2] of them) have used and freed. */
+        static VkPhysicalDeviceVulkan12Properties big[2];
+        static VkPhysicalDeviceDriverProperties drvs[8];
+        for (int i = 0; i < 2; i++) { big[i].sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES; big[i].pNext = i ? NULL : &big[1]; }
+        for (int i = 0; i < 8; i++) { drvs[i].sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES; drvs[i].pNext = i < 7 ? &drvs[i + 1] : NULL; }
+        for (int i = 0; i < atoi(argv[2]); i++) {
+            VkPhysicalDeviceProperties2 q = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &big[0]};
+            big[1].pNext = &drvs[0];
+            props2(dev, &q);
+        }
+        big[1].pNext = &list; p.pNext = &big[0];
+    }
     props2(dev, &p);
     if (!strcmp(which, "v14") || !strcmp(which, "hic")) {
         /* the second call, with arrays for the layouts, as DXVK and VKD3D-Proton make it */
@@ -62,7 +76,8 @@ int main(int argc, char** argv) {
     if (!strcmp(which, "v14")) printf(" copySrcLayoutCount=%u", v14.copySrcLayoutCount);
     if (!strcmp(which, "hic")) printf(" copySrcLayoutCount=%u", hic.copySrcLayoutCount);
     if (!strcmp(which, "xfb")) printf(" transformFeedbackQueries=%u streams=%u", xfb.transformFeedbackQueries, xfb.maxTransformFeedbackStreams);
-    if (!strcmp(which, "layered")) printf(" layered api=%d driver=%s", layered.layeredAPI, real_driver.driverName);
+    if (!strcmp(which, "layered")) printf(" layered api=%d real_driver: id=0x%x name=\"%.20s\"; nested props: api=0x%x vendor=0x%x", layered.layeredAPI, real_driver.driverID, real_driver.driverName, vk_layered.properties.properties.apiVersion, vk_layered.properties.properties.vendorID);
+    if (!strcmp(which, "layered-nonested")) printf(" layered api=%d real_driver: id=0x%x", layered.layeredAPI, real_driver.driverID);
     puts("");
     return 0;
 }
