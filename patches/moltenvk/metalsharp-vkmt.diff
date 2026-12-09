@@ -7176,7 +7176,7 @@ index ca029013..15fdf5f3 100644
  		_value = value;
  		return VK_SUCCESS;
 diff --git a/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.h b/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.h
-index f6c94625..e3d728a3 100644
+index f6c94625..f267146c 100644
 --- a/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.h
 +++ b/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.h
 @@ -26,7 +26,6 @@
@@ -7676,7 +7676,7 @@ index f6c94625..e3d728a3 100644
 +
 +    /** Adds and removes an active transform feedback query, by the GPU address of its results. */
 +    void beginTransformFeedbackQuery(id<MTLBuffer> resultBuffer, uint64_t resultAddress, uint32_t stream = 0);
-+    void endTransformFeedbackQuery(uint64_t resultAddress);
++    void endTransformFeedbackQuery(MVKQueryPool* pQueryPool, uint32_t query, uint64_t resultAddress);
 +
 +    /** Ends transform feedback, storing the capture offsets to the given counter buffer GPU addresses (0 for none). */
 +    void endTransformFeedback(const uint64_t* counterAddresses, const id<MTLBuffer>* counterBuffers);
@@ -7797,7 +7797,7 @@ index f6c94625..e3d728a3 100644
 +/** Returns a name, suitable for use as a MTLAccelerationStructureCommandEncoder label, based on the MVKCommandUse. */
 +NSString* mvkMTLAccelerationStructureCommandEncoderLabel(MVKCommandUse cmdUse);
 diff --git a/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.mm b/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.mm
-index de39c961..a5fcbb98 100644
+index de39c961..44dbe086 100644
 --- a/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.mm
 +++ b/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.mm
 @@ -21,6 +21,7 @@
@@ -8569,7 +8569,7 @@ index de39c961..a5fcbb98 100644
          default:
              break;
      }
-@@ -962,20 +1410,196 @@ static MVKBarrierStage commandUseToBarrierStage(MVKCommandUse use) {
+@@ -962,20 +1410,199 @@ static MVKBarrierStage commandUseToBarrierStage(MVKCommandUse use) {
  	}
  }
  
@@ -8634,7 +8634,10 @@ index de39c961..a5fcbb98 100644
 +	_transformFeedbackQueryBuffers.push_back(resultBuffer);
 +}
 +
-+void MVKCommandEncoder::endTransformFeedbackQuery(uint64_t resultAddress) {
++// The query is finished when this command buffer completes: without this, one that was reset from the host
++// (vkResetQueryPool, as DXVK resets its queries) and not in a command buffer never became available.
++void MVKCommandEncoder::endTransformFeedbackQuery(MVKQueryPool* pQueryPool, uint32_t query, uint64_t resultAddress) {
++	addActivatedQueries(pQueryPool, query, 1);
 +	for (size_t i = 0; i < _transformFeedbackQueries.size(); i++) {
 +		if ((_transformFeedbackQueries[i] & 0x0fffffffffffffffull) == resultAddress) {
 +			_transformFeedbackQueries.erase(_transformFeedbackQueries.begin() + i);
@@ -8766,7 +8769,7 @@ index de39c961..a5fcbb98 100644
  // Clears the render area of the framebuffer attachments.
  void MVKCommandEncoder::clearRenderArea(MVKCommandUse cmdUse) {
  
-@@ -1022,23 +1646,37 @@ static MVKBarrierStage commandUseToBarrierStage(MVKCommandUse use) {
+@@ -1022,23 +1649,37 @@ static MVKBarrierStage commandUseToBarrierStage(MVKCommandUse use) {
  	getState().beginComputeEncoding();
  }
  
@@ -8808,7 +8811,7 @@ index de39c961..a5fcbb98 100644
  	MVKRenderPass *renderPass = _pEncodingContext->getRenderPass();
  	if (renderPass) { renderPass->encodeSubpassDependencyBarriers(this, VK_SUBPASS_EXTERNAL); }
  	if ( !mvkIsAnyFlagEnabled(_pEncodingContext->getRenderingFlags(), VK_RENDERING_SUSPENDING_BIT) ) {
-@@ -1050,6 +1688,8 @@ static MVKBarrierStage commandUseToBarrierStage(MVKCommandUse use) {
+@@ -1050,6 +1691,8 @@ static MVKBarrierStage commandUseToBarrierStage(MVKCommandUse use) {
  
  void MVKCommandEncoder::endMetalRenderEncoding() {
      if (_mtlRenderEncoder == nil) { return; }
@@ -8817,7 +8820,7 @@ index de39c961..a5fcbb98 100644
  
  	if (_cmdBuffer->_hasStageCounterTimestampCommand) { [_mtlRenderEncoder updateFence: getStageCountersMTLFence() afterStages: MTLRenderStageFragment]; }
  	encodeBarrierUpdates();
-@@ -1061,9 +1701,105 @@ static MVKBarrierStage commandUseToBarrierStage(MVKCommandUse use) {
+@@ -1061,9 +1704,105 @@ static MVKBarrierStage commandUseToBarrierStage(MVKCommandUse use) {
      _occlusionQueryState.endMetalRenderPass(this);
  }
  
@@ -8923,7 +8926,7 @@ index de39c961..a5fcbb98 100644
  
  	if (_mtlComputeEncoder && _cmdBuffer->_hasStageCounterTimestampCommand) { [_mtlComputeEncoder updateFence: getStageCountersMTLFence()]; }
  	endMetalEncoding(_mtlComputeEncoder);
-@@ -1074,13 +1810,54 @@ static MVKBarrierStage commandUseToBarrierStage(MVKCommandUse use) {
+@@ -1074,13 +1813,54 @@ static MVKBarrierStage commandUseToBarrierStage(MVKCommandUse use) {
  	endMetalEncoding(_mtlBlitEncoder);
      _mtlBlitEncoderUse = kMVKCommandUseNone;
  
@@ -8979,7 +8982,7 @@ index de39c961..a5fcbb98 100644
  		default:
  			return MTLDispatchTypeSerial;
  	}
-@@ -1103,12 +1880,72 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1103,12 +1883,72 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
  	return wantsSeparateComputeEncoder(prev) || wantsSeparateComputeEncoder(next);
  }
  
@@ -9054,7 +9057,7 @@ index de39c961..a5fcbb98 100644
  		retainIfImmediatelyEncoding(_mtlComputeEncoder);
  		beginMetalComputeEncoding(cmdUse);
  	}
-@@ -1132,6 +1969,7 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1132,6 +1972,7 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
  	if ( !_mtlBlitEncoder ) {
  		needWaits = true;
  		endCurrentMetalEncoding();
@@ -9062,7 +9065,7 @@ index de39c961..a5fcbb98 100644
  		_mtlBlitEncoder = [_mtlCmdBuffer blitCommandEncoder];
  		retainIfImmediatelyEncoding(_mtlBlitEncoder);
  	}
-@@ -1146,10 +1984,31 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1146,10 +1987,31 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
  	return _mtlBlitEncoder;
  }
  
@@ -9094,7 +9097,7 @@ index de39c961..a5fcbb98 100644
  	return nil;
  }
  
-@@ -1192,24 +2051,273 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1192,24 +2054,273 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
  	}
  }
  
@@ -9373,7 +9376,7 @@ index de39c961..a5fcbb98 100644
  }
  
  
-@@ -1219,16 +2327,18 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1219,16 +2330,18 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
  // encoder is currently in use, creating a temporary BLIT encoder if no encoder is currently active.
  // We only encode the GPU sample if the platform allows encoding at the associated pipeline point.
  void MVKCommandEncoder::encodeGPUCounterSample(MVKGPUCounterQueryPool* mvkQryPool, uint32_t sampleIndex, MVKCounterSamplingFlags samplingPoints){
@@ -9395,7 +9398,7 @@ index de39c961..a5fcbb98 100644
  	}
  }
  
-@@ -1264,6 +2374,10 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1264,6 +2377,10 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
  	}
  }
  
@@ -9406,7 +9409,7 @@ index de39c961..a5fcbb98 100644
  // Metal stage GPU counters need to be configured in a Metal render, compute, or BLIT encoder, meaning that the
  // Metal encoder needs to know about any Vulkan timestamp commands that will be executed during the execution
  // of a renderpass, or set of Vulkan dispatch or BLIT commands. In addition, there are a very small number of
-@@ -1274,41 +2388,99 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1274,41 +2391,99 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
  // by deferring all timestamps to the end of any batch of Metal encoding, and add a lightweight Metal encoder
  // that does minimal work (it won't timestamp if completely empty), and timestamps that work into all of the
  // Vulkan timestamp queries that have been executed during the execution of the previous Metal encoder.
@@ -9526,7 +9529,7 @@ index de39c961..a5fcbb98 100644
  	if ( !_stageCountersMTLFence ) {
  		// Create MTLFence as local ref and pass to completion handler
  		// block to release once MTLCommandBuffer no longer needs it.
-@@ -1358,10 +2530,14 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1358,10 +2533,14 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
  
  #pragma mark Construction
  
@@ -9542,7 +9545,7 @@ index de39c961..a5fcbb98 100644
  	_pActivatedQueries = nullptr;
  	_mtlCmdBuffer = nil;
  	_mtlRenderEncoder = nil;
-@@ -1371,15 +2547,25 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1371,15 +2550,25 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
  	_mtlComputeEncoderStages = 0;
  	_mtlBlitEncoder = nil;
  	_mtlBlitEncoderUse = kMVKCommandUseNone;
@@ -9568,7 +9571,7 @@ index de39c961..a5fcbb98 100644
  	// _stageCountersMTLFence is released after Metal command buffer completion
  }
  
-@@ -1415,6 +2601,9 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1415,6 +2604,9 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
          case kMVKCommandUseUpdateBuffer:                    return @"vkCmdUpdateBuffer BlitEncoder";
          case kMVKCommandUseResetQueryPool:                  return @"vkCmdResetQueryPool BlitEncoder";
          case kMVKCommandUseCopyQueryPoolResults:            return @"vkCmdCopyQueryPoolResults BlitEncoder";
@@ -9578,7 +9581,7 @@ index de39c961..a5fcbb98 100644
  		case kMVKCommandUseRecordGPUCounterSample:          return @"Record GPU Counter Sample BlitEncoder";
          default:                                            return @"Unknown Use BlitEncoder";
      }
-@@ -1423,6 +2612,7 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1423,6 +2615,7 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
  NSString* mvkMTLComputeCommandEncoderLabel(MVKCommandUse cmdUse) {
      switch (cmdUse) {
          case kMVKCommandUseDispatch:                        return @"vkCmdDispatch ComputeEncoder";
@@ -9586,7 +9589,7 @@ index de39c961..a5fcbb98 100644
          case kMVKCommandUseCopyBuffer:                      return @"vkCmdCopyBuffer ComputeEncoder";
          case kMVKCommandUseCopyBufferToImage:               return @"vkCmdCopyBufferToImage ComputeEncoder";
          case kMVKCommandUseCopyImageToBuffer:               return @"vkCmdCopyImageToBuffer ComputeEncoder";
-@@ -1434,6 +2624,16 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
+@@ -1434,6 +2627,16 @@ static bool shouldStartNewEncoder(MVKCommandUse prev, MVKCommandUse next) {
          case kMVKCommandUseCopyQueryPoolResults:            return @"vkCmdCopyQueryPoolResults ComputeEncoder";
          case kMVKCommandUseAccumOcclusionQuery:             return @"Post-render-pass occlusion query accumulation ComputeEncoder";
          case kMVKCommandConvertUint8Indices:                return @"Convert Uint8 indices to Uint16 ComputeEncoder";
@@ -26987,7 +26990,7 @@ index 665c5484..95ce705a 100644
  };
 -
 diff --git a/MoltenVK/MoltenVK/GPUObjects/MVKQueryPool.mm b/MoltenVK/MoltenVK/GPUObjects/MVKQueryPool.mm
-index e5d4baeb..81d8f926 100644
+index e5d4baeb..a3cc9819 100644
 --- a/MoltenVK/MoltenVK/GPUObjects/MVKQueryPool.mm
 +++ b/MoltenVK/MoltenVK/GPUObjects/MVKQueryPool.mm
 @@ -20,6 +20,7 @@
@@ -27283,7 +27286,7 @@ index e5d4baeb..81d8f926 100644
 +}
 +
 +void MVKTransformFeedbackQueryPool::endQuery(uint32_t query, MVKCommandEncoder* cmdEncoder) {
-+	cmdEncoder->endTransformFeedbackQuery(getResultGPUAddress(query));
++	cmdEncoder->endTransformFeedbackQuery(this, query, getResultGPUAddress(query));
 +	MVKQueryPool::endQuery(query, cmdEncoder);
 +}
 +

@@ -3,8 +3,9 @@
  * triangle lists, strips and fans, indexed draws, line lists and strips with point output, and lines and
  * triangles with adjacency (lists and a triangle strip), indirect (and indirect count) draws, and transform
  * feedback from an instanced geometry shader (ordered by input primitive and invocation, strips decomposed,
- * overflow, the stream query). */
+ * overflow, the stream query, and that query reset from the host and read without waiting). */
 #include "vkcommon.h"
+#include <unistd.h>
 
 #define W 16
 #define H 16
@@ -156,7 +157,9 @@ int main(int argc, char **argv)
     char path[1024];
     VkPhysicalDeviceTransformFeedbackFeaturesEXT xf = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TRANSFORM_FEEDBACK_FEATURES_EXT };
     xf.transformFeedback = VK_TRUE;
-    VkPhysicalDeviceFeatures2 f2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &xf };
+    VkPhysicalDeviceHostQueryResetFeatures hq = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_HOST_QUERY_RESET_FEATURES, &xf };
+    hq.hostQueryReset = VK_TRUE;
+    VkPhysicalDeviceFeatures2 f2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &hq };
     f2.features.geometryShader = VK_TRUE;
     static const char *const de[] = { "VK_KHR_portability_subset", "VK_EXT_transform_feedback" };
     vkctx_init(&g.c, &f2, de, 2);
@@ -284,17 +287,22 @@ int main(int argc, char **argv)
     no_attachments = 1;
     VkPipeline xfbp_noatt = make_pipeline(&g, "gs_xfb", VK_PRIMITIVE_TOPOLOGY_POINT_LIST, VK_CULL_MODE_NONE);
     no_attachments = 0;
-    for (int overflow = 0; overflow < 4; overflow++)
+    for (int overflow = 0; overflow < 5; overflow++)
     {
-        /* The third run renders without attachments (in the largest framebuffer), the fourth with a null color attachment. */
-        int attachmentless = overflow == 2, null_view = overflow == 3;
+        /* The third run renders without attachments (in the largest framebuffer), the fourth with a null color attachment.
+         * The fifth resets the query from the host and reads it without waiting, as DXVK does: it has to become
+         * available when the command buffer completes (it stayed unavailable, so D3D11's query never finished). */
+        int attachmentless = overflow == 2, null_view = overflow == 3, host_reset = overflow == 4;
         struct vkbuf b0 = vkctx_buffer(&g.c, 1024, xfb_usage), b1 = vkctx_buffer(&g.c, 1024, xfb_usage);
         struct vkbuf cnt = vkctx_buffer(&g.c, 64, xfb_usage);
         memset(b0.map, 0xff, 1024);
         memset(b1.map, 0xff, 1024);
         memset(cnt.map, 0, 64);
         VkCommandBuffer cb = vkctx_begin(&g.c);
-        vkCmdResetQueryPool(cb, qp, 0, 1);
+        if (host_reset)
+            vkResetQueryPool(g.c.device, qp, 0, 1);
+        else
+            vkCmdResetQueryPool(cb, qp, 0, 1);
         vkctx_barrier(cb, g.rt.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
         VkRenderingAttachmentInfo att = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, NULL, null_view ? VK_NULL_HANDLE : g.rt.view,
                                           VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL };
@@ -330,8 +338,8 @@ int main(int argc, char **argv)
         vkCmdEndRendering(cb);
         vkctx_submit(&g.c, cb);
 
-        const char *what = null_view ? "xfb with a null color attachment" : attachmentless ? "xfb without attachments" :
-                           overflow ? "xfb overflow" : "xfb";
+        const char *what = host_reset ? "xfb with the query reset from the host" : null_view ? "xfb with a null color attachment" :
+                           attachmentless ? "xfb without attachments" : overflow ? "xfb overflow" : "xfb";
         unsigned expected = overflow == 1 ? 10 : 12, t = 0;
         char name[128];
         for (unsigned p = 0; p < 6; p++)
@@ -353,7 +361,19 @@ int main(int argc, char **argv)
                     }
                 }
         uint64_t q[2] = { 0 };
-        CHECK(vkGetQueryPoolResults(g.c.device, qp, 0, 1, sizeof(q), q, sizeof(q), VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT));
+        if (host_reset)
+        {
+            VkResult r = VK_NOT_READY;
+            for (int i = 0; i < 2000 && r == VK_NOT_READY; i++)
+            {
+                r = vkGetQueryPoolResults(g.c.device, qp, 0, 1, sizeof(q), q, sizeof(q), VK_QUERY_RESULT_64_BIT);
+                if (r == VK_NOT_READY)
+                    usleep(1000);
+            }
+            EXPECT_EQ("xfb query reset from the host becomes available", r, VK_SUCCESS);
+        }
+        else
+            CHECK(vkGetQueryPoolResults(g.c.device, qp, 0, 1, sizeof(q), q, sizeof(q), VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT));
         printf("%s: %llu written, %llu needed; counters %u %u\n", what, (unsigned long long)q[0], (unsigned long long)q[1],
                ((uint32_t *)cnt.map)[0], ((uint32_t *)cnt.map)[1]);
         EXPECT_EQ("xfb primitives written", q[0], expected);
