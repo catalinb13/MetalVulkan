@@ -67,7 +67,15 @@ export VK_DRIVER_FILES="$PWD/moltenvk-<tag>-universal/MoltenVK_icd.json"
 vulkaninfo --summary
 ```
 
-It is a portability driver, so applications enable `VK_KHR_portability_enumeration` to see it, as with any MoltenVK.
+It is a portability driver (`"is_portability_driver": true` in `MoltenVK_icd.json`), as upstream MoltenVK's manifest
+has said since 2022: MoltenVK implements Vulkan within the portability subset's limits (`VK_KHR_portability_subset`),
+and the Vulkan loader only shows such a driver to applications that ask for it, by enabling
+`VK_KHR_portability_enumeration` and setting `VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR`. `vulkaninfo` does.
+An application that doesn't fails `vkCreateInstance`, and the loader logs "Found drivers that contain devices which
+support the portability subset, but the instance does not enumerate portability drivers!". To run one you can't
+change, copy the manifest, set `"is_portability_driver": false` in the copy, and point `VK_DRIVER_FILES` at it (keep
+the copy next to `libMoltenVK.dylib`, which its `library_path` names relative to itself). The loader then offers
+MoltenVK as an ordinary driver.
 
 ### Direct3D in CrossOver (and CrossOver 27 Preview), Gcenx's Wine, Sikarugir or Whisky
 

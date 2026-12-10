@@ -1,0 +1,14 @@
+#version 450
+#extension GL_EXT_nonuniform_qualifier : require
+layout(local_size_x = 64) in;
+// A runtime array the descriptor set layout sizes, the way bindless renderers (Quake II RTX) declare their textures.
+layout(set = 0, binding = 0) uniform sampler2D tex[];
+layout(set = 0, binding = 1) buffer O { float o[]; };
+// SPIRV-Cross passes the array, and the samplers it makes of it, to each function as parameters.
+float fetch(uint i, float u) { return textureLod(tex[nonuniformEXT(i)], vec2(u, 0.5), 0.0).r; }
+float fetch_twice(uint i, float u) { return fetch(i, u) + fetch(i, u + 1.0); }
+void main()
+{
+    uint i = gl_GlobalInvocationID.x;
+    o[i] = fetch_twice(i % 8u, 1.25);
+}
