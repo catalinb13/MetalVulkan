@@ -286,6 +286,31 @@ conversions decode them to FP32 in software, exactly, then round to FP16, BF16 o
 (`OpBitcastExtractEXT`, and bitcasts between their vectors and integers) is shifts and masks. The extension adds no
 cooperative matrix types.
 
+### Maintenance extensions
+
+MoltenVK has `VK_KHR_maintenance1` through `VK_KHR_maintenance12`. `VK_KHR_maintenance11` needs an Apple GPU.
+What 10 to 12 do here:
+
+- **Depth/stencil resolves.** `vkCmdResolveImage2` resolves depth and stencil images with the modes
+  `VkResolveImageModeInfoKHR` names: depth with sample zero, min or max, and stencil with sample zero. It can resolve
+  one aspect and leave the other as it was. A region that isn't the whole level resolves into a scratch image first,
+  then copies to the destination. Copying one aspect of a depth/stencil image now goes through a buffer, which
+  keeps the other aspect; a texture-to-texture copy would copy both.
+- **sRGB vertex attributes.** These decode from nonlinear to linear in the vertex shader. Metal fetches them as
+  UNORM. Before, MoltenVK passed the stored values through as they were.
+- **Properties.**
+  - `resolveSrgbFormatAppliesTransferFunction` is true: Metal averages sRGB samples in linear space. It can't be
+    switched off, so `resolveSrgbFormatSupportsTransferFunctionControl` is false.
+  - `rgba4OpaqueBlackSwizzled` is false. Metal's opaque black border colour for `ABGR4Unorm`, which the 4-bit RGBA
+    formats use, swaps red and alpha.
+  - `maxInputAttachmentIndex` is `maxPerStageDescriptorInputAttachments`.
+- **Single-layer aliasing.** With `VK_IMAGE_CREATE_ALIAS_SINGLE_LAYER_DESCRIPTOR_BIT_KHR`, a 2D view can be used as a
+  2D array in a shader, and a one-layer 2D array view as 2D. Apple GPUs take either type of texture as the other,
+  which is why `VK_KHR_maintenance11` needs one.
+- **Queues.** Every queue family copies depth and stencil, and reports an image transfer granularity of (1,1,1).
+  `pQueuePriorities` may be NULL.
+- **`vkCmdEndRendering2KHR`** is supported.
+
 ## CPU paths on Apple Silicon
 
 The arm64 package's ARM64X builds have no SSE2, so VKD3D-Proton's and DXVK's SIMD paths run on NEON there: descriptor
