@@ -410,10 +410,10 @@ index fdfa71ae..5e46e5e7 100644
  #ifdef __cplusplus
  }
 diff --git a/MoltenVK/MoltenVK/API/mvk_vulkan.h b/MoltenVK/MoltenVK/API/mvk_vulkan.h
-index 68f80837..e715748e 100644
+index 68f80837..6f9f3668 100644
 --- a/MoltenVK/MoltenVK/API/mvk_vulkan.h
 +++ b/MoltenVK/MoltenVK/API/mvk_vulkan.h
-@@ -47,6 +47,63 @@
+@@ -47,6 +47,80 @@
  
  #include <vulkan/vulkan.h>
  
@@ -472,6 +472,23 @@ index 68f80837..e715748e 100644
 +    uint32_t*                                   pPropertyCount,
 +    VkCooperativeMatrixProperties2EXT*          pProperties);
 +#endif
++#endif
++
++// VK_EXT_shader_ocp_microscaling_types, from Vulkan-Headers 1.4.370, for older headers.
++#ifndef VK_EXT_shader_ocp_microscaling_types
++#define VK_EXT_shader_ocp_microscaling_types 1
++#define VK_EXT_SHADER_OCP_MICROSCALING_TYPES_SPEC_VERSION 1
++#define VK_EXT_SHADER_OCP_MICROSCALING_TYPES_EXTENSION_NAME "VK_EXT_shader_ocp_microscaling_types"
++#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_OCP_MICROSCALING_TYPES_FEATURES_EXT ((VkStructureType)1000672000)
++
++typedef struct VkPhysicalDeviceShaderOCPMicroscalingTypesFeaturesEXT {
++    VkStructureType    sType;
++    void*              pNext;
++    VkBool32           shaderFloat4;
++    VkBool32           shaderFloat6;
++    VkBool32           shaderFloat8UnsignedE8M0;
++    VkBool32           shaderMXInt8;
++} VkPhysicalDeviceShaderOCPMicroscalingTypesFeaturesEXT;
 +#endif
 +
  /** The name of the MoltenVK driver layer. */
@@ -18535,7 +18552,7 @@ index 534a414f..6c85ca1c 100644
  #pragma mark MVKDeviceObjectPool
  
 diff --git a/MoltenVK/MoltenVK/GPUObjects/MVKDevice.mm b/MoltenVK/MoltenVK/GPUObjects/MVKDevice.mm
-index 359f8a2b..ffe4d010 100644
+index 359f8a2b..8fb86e09 100644
 --- a/MoltenVK/MoltenVK/GPUObjects/MVKDevice.mm
 +++ b/MoltenVK/MoltenVK/GPUObjects/MVKDevice.mm
 @@ -18,9 +18,11 @@
@@ -18655,7 +18672,7 @@ index 359f8a2b..ffe4d010 100644
  		.shaderFloat16 = true,
  		.shaderInt8 = true,
  		.descriptorIndexing = _vulkan12NoExtFeatures.descriptorIndexing,
-@@ -572,6 +616,55 @@
+@@ -572,6 +616,64 @@
  				zeroInitWorkgroupMemFeatures->shaderZeroInitializeWorkgroupMemory = supportedFeats13.shaderZeroInitializeWorkgroupMemory;
  				break;
  			}
@@ -18689,6 +18706,15 @@ index 359f8a2b..ffe4d010 100644
 +				float8Features->shaderFloat8CooperativeMatrix = _metalFeatures.cooperativeMatrix;
 +				break;
 +			}
++			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_OCP_MICROSCALING_TYPES_FEATURES_EXT: {
++				// Like FP8 values, these are their bits in MSL, converted in software.
++				auto* ocpFeatures = (VkPhysicalDeviceShaderOCPMicroscalingTypesFeaturesEXT*)next;
++				ocpFeatures->shaderFloat4 = _metalFeatures.cooperativeMatrix;
++				ocpFeatures->shaderFloat6 = _metalFeatures.cooperativeMatrix;
++				ocpFeatures->shaderFloat8UnsignedE8M0 = _metalFeatures.cooperativeMatrix;
++				ocpFeatures->shaderMXInt8 = _metalFeatures.cooperativeMatrix;
++				break;
++			}
 +			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR: {
 +				auto* accelerationStructureFeatures = (VkPhysicalDeviceAccelerationStructureFeaturesKHR*)next;
 +				accelerationStructureFeatures->accelerationStructure = _metalFeatures.accelerationStructures;
@@ -18711,7 +18737,7 @@ index 359f8a2b..ffe4d010 100644
  			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADER_BARYCENTRIC_FEATURES_KHR: {
  				auto* barycentricFeatures = (VkPhysicalDeviceFragmentShaderBarycentricFeaturesKHR*)next;
  				barycentricFeatures->fragmentShaderBarycentric = true;
-@@ -616,6 +709,15 @@
+@@ -616,6 +718,15 @@
  				presentIdFeatures->presentId = true;
  				break;
  			}
@@ -18727,7 +18753,7 @@ index 359f8a2b..ffe4d010 100644
  			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_2_FEATURES_KHR: {
  				auto* presentId2Features = (VkPhysicalDevicePresentId2FeaturesKHR*)next;
  				presentId2Features->presentId2 = true;
-@@ -631,11 +733,34 @@
+@@ -631,11 +742,34 @@
  				presentWait2Features->presentWait2 = true;
  				break;
  			}
@@ -18764,7 +18790,7 @@ index 359f8a2b..ffe4d010 100644
  				break;
  			}
  			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FMA_FEATURES_KHR: {
-@@ -650,6 +775,20 @@
+@@ -650,6 +784,20 @@
  				shaderReconvergenceFeatures->shaderMaximalReconvergence = _metalFeatures.maximalReconvergence;
  				break;
  			}
@@ -18785,7 +18811,7 @@ index 359f8a2b..ffe4d010 100644
  			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_QUAD_CONTROL_FEATURES_KHR: {
  				auto* shaderQuadControlFeatures = (VkPhysicalDeviceShaderQuadControlFeaturesKHR*)next;
  				shaderQuadControlFeatures->shaderQuadControl = _metalFeatures.quadControlFlow && _metalFeatures.quadPermute;
-@@ -677,6 +816,19 @@
+@@ -677,6 +825,19 @@
  				formatFeatures->formatA4B4G4R4 = canSupport4444;
  				break;
  			}
@@ -18805,7 +18831,7 @@ index 359f8a2b..ffe4d010 100644
  			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_CLIP_CONTROL_FEATURES_EXT: {
  				auto* depthFeatures = (VkPhysicalDeviceDepthClipControlFeaturesEXT*)next;
  				depthFeatures->depthClipControl = true;
-@@ -741,6 +893,13 @@
+@@ -741,6 +902,13 @@
  				interlockFeatures->fragmentShaderShadingRateInterlock = false;    // Requires variable rate shading; not supported yet in Metal
  				break;
  			}
@@ -18819,7 +18845,7 @@ index 359f8a2b..ffe4d010 100644
  			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_2D_VIEW_OF_3D_FEATURES_EXT: {
  				auto* extFeatures = (VkPhysicalDeviceImage2DViewOf3DFeaturesEXT*)next;
  				extFeatures->image2DViewOf3D = _metalFeatures.placementHeaps;
-@@ -752,6 +911,16 @@
+@@ -752,6 +920,16 @@
  				legacyDitheringFeatures->legacyDithering = getMVKConfig().useMetalPrivateAPI;
  				break;
  			}
@@ -18836,7 +18862,7 @@ index 359f8a2b..ffe4d010 100644
  			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MULTI_DRAW_FEATURES_EXT: {
  				auto* multiDrawFeatures = (VkPhysicalDeviceMultiDrawFeaturesEXT*)next;
  				multiDrawFeatures->multiDraw = true;
-@@ -811,6 +980,14 @@
+@@ -811,6 +989,14 @@
  				ycbcr2Plane444Features->ycbcr2plane444Formats = true;
  				break;
  			}
@@ -18851,7 +18877,7 @@ index 359f8a2b..ffe4d010 100644
  			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_INTEGER_FUNCTIONS_2_FEATURES_INTEL: {
  				auto* shaderIntFuncsFeatures = (VkPhysicalDeviceShaderIntegerFunctions2FeaturesINTEL*)next;
  				shaderIntFuncsFeatures->shaderIntegerFunctions2 = true;
-@@ -859,17 +1036,33 @@
+@@ -859,17 +1045,33 @@
  	supportedProps12.driverID = VK_DRIVER_ID_MOLTENVK;
  	strcpy(supportedProps12.driverName, kMVKMoltenVKDriverLayerName);
  	strcpy(supportedProps12.driverInfo, MVK_VERSION_STRING);
@@ -18888,7 +18914,7 @@ index 359f8a2b..ffe4d010 100644
  	supportedProps12.shaderDenormFlushToZeroFloat64 = false;
  	supportedProps12.shaderRoundingModeRTEFloat16 = true;
  	supportedProps12.shaderRoundingModeRTEFloat32 = true;
-@@ -906,8 +1099,8 @@
+@@ -906,8 +1108,8 @@
  	supportedProps12.supportedStencilResolveModes = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT;	// Metal allows you to set the stencil resolve filter to either Sample0 or the same sample used for depth resolve. This is impossible to express in Vulkan.
  	supportedProps12.independentResolveNone = true;
  	supportedProps12.independentResolve = true;
@@ -18899,7 +18925,7 @@ index 359f8a2b..ffe4d010 100644
  	supportedProps12.maxTimelineSemaphoreValueDifference = std::numeric_limits<uint64_t>::max();
  	supportedProps12.framebufferIntegerColorSampleCounts = _metalFeatures.supportedSampleCounts;
  
-@@ -1244,12 +1437,21 @@
+@@ -1244,12 +1446,21 @@
                          supportedProps12.maxDescriptorSetUpdateAfterBindUniformBuffersDynamic + supportedProps12.maxDescriptorSetUpdateAfterBindStorageBuffersDynamic;
                  break;
              }
@@ -18921,7 +18947,7 @@ index 359f8a2b..ffe4d010 100644
  			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_INTEGER_DOT_PRODUCT_PROPERTIES: {
  				auto* shaderIntDotProperties = (VkPhysicalDeviceShaderIntegerDotProductProperties*)next;
  				shaderIntDotProperties->integerDotProduct8BitUnsignedAccelerated = supportedProps13.integerDotProduct8BitUnsignedAccelerated;
-@@ -1284,6 +1486,31 @@
+@@ -1284,6 +1495,31 @@
  				shaderIntDotProperties->integerDotProductAccumulatingSaturating64BitMixedSignednessAccelerated = supportedProps13.integerDotProductAccumulatingSaturating64BitMixedSignednessAccelerated;
  				break;
  			}
@@ -18953,7 +18979,7 @@ index 359f8a2b..ffe4d010 100644
  			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VERTEX_ATTRIBUTE_DIVISOR_PROPERTIES: {
  				auto* divisorProps = (VkPhysicalDeviceVertexAttributeDivisorProperties*)next;
  				divisorProps->maxVertexAttribDivisor = supportedProps14.maxVertexAttribDivisor;
-@@ -1311,6 +1538,43 @@
+@@ -1311,6 +1547,43 @@
  				nestedCmdBuffProps->maxCommandBufferNestingLevel = std::numeric_limits<uint32_t>::max();
  				break;
  			}
@@ -18997,7 +19023,7 @@ index 359f8a2b..ffe4d010 100644
  			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MULTI_DRAW_PROPERTIES_EXT: {
  				auto* multiDrawProps = (VkPhysicalDeviceMultiDrawPropertiesEXT*)next;
  				// Each draw is encoded as a separate command, so no limit is imposed.
-@@ -1340,6 +1604,54 @@
+@@ -1340,6 +1613,54 @@
  				sampLocnProps->variableSampleLocations = true;
  				break;
  			}
@@ -19052,7 +19078,7 @@ index 359f8a2b..ffe4d010 100644
  			case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VERTEX_ATTRIBUTE_DIVISOR_PROPERTIES_EXT: {
  				// VkPhysicalDeviceVertexAttributeDivisorPropertiesEXT is different than the promoted VkPhysicalDeviceVertexAttributeDivisorProperties.
  				auto* divisorProps = (VkPhysicalDeviceVertexAttributeDivisorPropertiesEXT*)next;
-@@ -1487,6 +1799,10 @@
+@@ -1487,6 +1808,10 @@
  	if (_features.tessellationShader) {
  		pVk11Props->subgroupSupportedStages |= VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT;
  	}
@@ -19063,7 +19089,7 @@ index 359f8a2b..ffe4d010 100644
  	pVk11Props->subgroupSupportedOperations = VK_SUBGROUP_FEATURE_BASIC_BIT;
  	if (_metalFeatures.simdPermute || _metalFeatures.quadPermute) {
  		pVk11Props->subgroupSupportedOperations |= (VK_SUBGROUP_FEATURE_VOTE_BIT |
-@@ -1588,6 +1904,19 @@
+@@ -1588,6 +1913,19 @@
  	const auto placementHeapFlags = VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE_BIT_EXT |
  	                                VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT |
  	                                VK_IMAGE_CREATE_BLOCK_TEXEL_VIEW_COMPATIBLE_BIT;
@@ -19083,7 +19109,7 @@ index 359f8a2b..ffe4d010 100644
  	if (!_metalFeatures.placementHeaps && mvkIsAnyFlagEnabled(flags, placementHeapFlags)) {
  		return VK_ERROR_FORMAT_NOT_SUPPORTED;
  	}
-@@ -1742,7 +2071,7 @@
+@@ -1742,7 +2080,7 @@
  	pImageFormatProperties->maxExtent = maxExt;
  	pImageFormatProperties->maxMipLevels = maxLevels;
  	pImageFormatProperties->maxArrayLayers = maxLayers;
@@ -19092,7 +19118,7 @@ index 359f8a2b..ffe4d010 100644
  	pImageFormatProperties->maxResourceSize = kMVKUndefinedLargeUInt64;
  
  	return VK_SUCCESS;
-@@ -1901,7 +2230,10 @@
+@@ -1901,7 +2239,10 @@
  	// -[MTLDevice sampleTimestamps:gpuTimestamp:] returns the CPU
  	// timestamp in the mach_absolute_time() domain, which is CLOCK_UPTIME_RAW
  	// (cf. Libc/gen/clock_gettime.c).
@@ -19104,7 +19130,7 @@ index 359f8a2b..ffe4d010 100644
  	std::copy_n(domains, min(*pTimeDomainCount, kMaxTimeDomains), pTimeDomains);
  	if (*pTimeDomainCount < kMaxTimeDomains) { return VK_INCOMPLETE; }
  	*pTimeDomainCount = kMaxTimeDomains;
-@@ -1914,6 +2246,72 @@
+@@ -1914,6 +2255,72 @@
  	return VK_SUCCESS;
  }
  
@@ -19177,7 +19203,7 @@ index 359f8a2b..ffe4d010 100644
  
  #pragma mark Surfaces
  
-@@ -1992,6 +2390,14 @@
+@@ -1992,6 +2399,14 @@
  				((VkSurfaceCapabilitiesPresentWait2KHR*)next)->presentWait2Supported = true;
  				break;
  			}
@@ -19192,7 +19218,7 @@ index 359f8a2b..ffe4d010 100644
  			default:
  				break;
  		}
-@@ -2242,24 +2648,26 @@
+@@ -2242,24 +2657,26 @@
  		qfProps.queueCount = kMVKQueueCountPerQueueFamily;
  		qfProps.timestampValidBits = 64;
  		qfProps.minImageTransferGranularity = { 1, 1, 1};
@@ -19223,7 +19249,7 @@ index 359f8a2b..ffe4d010 100644
  			_queueFamilies.push_back(new MVKQueueFamily(this, qfIdx++, &qfProps));
  		}
  
-@@ -2371,7 +2779,7 @@
+@@ -2371,7 +2788,7 @@
  					budgetProps->heapBudget[1] = (VkDeviceSize)mvkGetAvailableMemorySize();
  					budgetProps->heapUsage[1] = (VkDeviceSize)mvkGetUsedMemorySize();
  				}
@@ -19232,7 +19258,7 @@ index 359f8a2b..ffe4d010 100644
  				auto currentAllocatedSize = (VkDeviceSize)getCurrentAllocatedSize();
  				if (budgetProps->heapUsage[1] > currentAllocatedSize) {
  					// mapped memory can't be larger than total memory, so ignore and zero-out
-@@ -2569,8 +2977,10 @@
+@@ -2569,8 +2986,10 @@
  		_metalFeatures.subgroupUniformControlFlow = true;
  		_metalFeatures.maximalReconvergence = true;
  
@@ -19245,7 +19271,7 @@ index 359f8a2b..ffe4d010 100644
  
  		// Don't use barriers in render passes on Apple GPUs. Apple GPUs don't support them,
  		// and in fact Metal's validation layer will complain if you try to use them.
-@@ -2625,12 +3035,13 @@
+@@ -2625,12 +3044,13 @@
  		_metalFeatures.samplerClampToBorder = !MVK_TVOS || mvkOSVersionIsAtLeast(16.0);
  		_metalFeatures.samplerMirrorClampToEdge = !MVK_TVOS || mvkOSVersionIsAtLeast(16.0);
  		_metalFeatures.simdReduction = true;
@@ -19261,7 +19287,7 @@ index 359f8a2b..ffe4d010 100644
  	}
  
  // iOS, tvOS and visionOS adjustments necessary when running on the simulator.
-@@ -2643,7 +3054,7 @@
+@@ -2643,7 +3063,7 @@
  	_metalFeatures.mslVersion = SPIRV_CROSS_NAMESPACE::CompilerMSL::Options::make_msl_version(maj, min);
  
  #if MVK_XCODE_26
@@ -19270,7 +19296,7 @@ index 359f8a2b..ffe4d010 100644
  		_metalFeatures.mslVersionEnum = MTLLanguageVersion4_0;
  		setMSLVersion(4, 0);
  	} else
-@@ -2668,6 +3079,22 @@
+@@ -2668,6 +3088,22 @@
  	_metalFeatures.programmableSamplePositions = _mtlDevice.areProgrammableSamplePositionsSupported;
  	_metalFeatures.rasterOrderGroups = _mtlDevice.areRasterOrderGroupsSupported;
  	_metalFeatures.pullModelInterpolation = _mtlDevice.supportsPullModelInterpolation;
@@ -19293,7 +19319,7 @@ index 359f8a2b..ffe4d010 100644
  
  	// Both current and deprecated properties are retrieved and OR'd together, due to a
  	// Metal bug that, in some environments, returned true for one and false for the other.
-@@ -2712,8 +3139,9 @@
+@@ -2712,8 +3148,9 @@
                  break;
              case kAppleVendorId:
                  _metalFeatures.maxSubgroupSize = 32;
@@ -19305,7 +19331,7 @@ index 359f8a2b..ffe4d010 100644
                  break;
              default:
                  // Apply a sane default.
-@@ -2726,6 +3154,9 @@
+@@ -2726,6 +3163,9 @@
  
  	// Argument buffers
  	_metalFeatures.argumentBuffersTier = _mtlDevice.argumentBuffersSupport;
@@ -19315,7 +19341,7 @@ index 359f8a2b..ffe4d010 100644
  
  	// Metal argument buffer support for descriptor sets is supported on macOS 11.0 or later,
  	// or on older versions of macOS using an Intel GPU, or on iOS & tvOS 16.0 or later (Metal 3).
-@@ -2738,6 +3169,8 @@
+@@ -2738,6 +3178,8 @@
  													_metalFeatures.argumentBuffersTier >= MTLArgumentBuffersTier2);
  
  	_isUsingMetalArgumentBuffers = _metalFeatures.descriptorSetArgumentBuffers && getMVKConfig().useMetalArgumentBuffers;
@@ -19324,7 +19350,7 @@ index 359f8a2b..ffe4d010 100644
  
  #define checkSupportsMTLCounterSamplingPoint(mtlSP, mvkSP)  \
  	if ([_mtlDevice supportsCounterSampling: MTLCounterSamplingPointAt ##mtlSP ##Boundary]) {  \
-@@ -2787,6 +3220,76 @@
+@@ -2787,6 +3229,76 @@
  	_metalFeatures.renderWithoutAttachments = true;
  }
  
@@ -19401,7 +19427,7 @@ index 359f8a2b..ffe4d010 100644
  bool MVKPhysicalDevice::isTier2MetalArgumentBuffers() {
  	return _isUsingMetalArgumentBuffers && (_metalFeatures.argumentBuffersTier >= MTLArgumentBuffersTier2);
  }
-@@ -2794,12 +3297,13 @@
+@@ -2794,12 +3306,13 @@
  // Initializes the physical device features of this instance.
  void MVKPhysicalDevice::initFeatures() {
  	mvkClear(&_features);	// Start with everything cleared
@@ -19416,7 +19442,7 @@ index 359f8a2b..ffe4d010 100644
      _features.depthBiasClamp = true;
      _features.fillModeNonSolid = true;
      _features.largePoints = true;
-@@ -2808,16 +3312,36 @@
+@@ -2808,16 +3321,36 @@
      _features.samplerAnisotropy = true;
      _features.shaderImageGatherExtended = true;
      _features.shaderStorageImageExtendedFormats = true;
@@ -19453,7 +19479,7 @@ index 359f8a2b..ffe4d010 100644
  
  	_features.shaderSampledImageArrayDynamicIndexing = _metalFeatures.arrayOfTextures;
  	_features.textureCompressionBC = _gpuCapabilities.supportsBCTextureCompression;
-@@ -2828,7 +3352,7 @@
+@@ -2828,7 +3361,7 @@
      _features.depthClamp = true;
  
      _features.shaderStorageImageArrayDynamicIndexing = _metalFeatures.arrayOfTextures;
@@ -19462,7 +19488,7 @@ index 359f8a2b..ffe4d010 100644
  
      if ( supportsMTLGPUFamily(Apple1) ) {
          _features.textureCompressionETC2 = true;
-@@ -2869,7 +3393,7 @@
+@@ -2869,7 +3402,7 @@
  	_vulkan12NoExtFeatures.samplerMirrorClampToEdge = _metalFeatures.samplerMirrorClampToEdge;
  	_vulkan12NoExtFeatures.drawIndirectCount = _metalFeatures.indirectDrawing;
  	_vulkan12NoExtFeatures.descriptorIndexing = _metalFeatures.arrayOfTextures && _metalFeatures.arrayOfSamplers;
@@ -19471,7 +19497,7 @@ index 359f8a2b..ffe4d010 100644
  	_vulkan12NoExtFeatures.shaderOutputViewportIndex = _features.multiViewport;
  	_vulkan12NoExtFeatures.shaderOutputLayer = _metalFeatures.layeredRendering;
  	_vulkan12NoExtFeatures.subgroupBroadcastDynamicId = _metalFeatures.simdPermute || _metalFeatures.quadPermute;
-@@ -2919,7 +3443,7 @@
+@@ -2919,7 +3452,7 @@
  	_properties.limits.maxSamplerAnisotropy = 16;
  
      _properties.limits.maxVertexInputAttributes = 31;
@@ -19480,7 +19506,7 @@ index 359f8a2b..ffe4d010 100644
  
      _properties.limits.maxVertexInputBindingStride = supportsMTLGPUFamily(Apple2) ? kMVKUndefinedLargeUInt32 : (4 * KIBI);
  	_properties.limits.maxVertexInputAttributeOffset = _properties.limits.maxVertexInputBindingStride - 1;
-@@ -2931,6 +3455,14 @@
+@@ -2931,6 +3464,14 @@
  	_properties.limits.maxPerStageDescriptorStorageImages = _metalFeatures.maxPerStageStorageTextureCount;
  	_properties.limits.maxPerStageDescriptorInputAttachments = _metalFeatures.maxPerStageTextureCount;
  
@@ -19495,7 +19521,7 @@ index 359f8a2b..ffe4d010 100644
      _properties.limits.maxPerStageResources = (_metalFeatures.maxPerStageBufferCount + _metalFeatures.maxPerStageTextureCount);
      _properties.limits.maxFragmentCombinedOutputResources = _properties.limits.maxPerStageResources;
  
-@@ -2944,7 +3476,7 @@
+@@ -2944,7 +3485,7 @@
  	_properties.limits.maxDescriptorSetInputAttachments = (_properties.limits.maxPerStageDescriptorInputAttachments * 5);
  
  	_properties.limits.maxClipDistances = 8;	// Per Apple engineers.
@@ -19504,7 +19530,7 @@ index 359f8a2b..ffe4d010 100644
  	_properties.limits.maxCombinedClipAndCullDistances = max(_properties.limits.maxClipDistances,
  															 _properties.limits.maxCullDistances);  // If supported, these consume the same slots.
  
-@@ -3143,13 +3675,23 @@
+@@ -3143,13 +3684,23 @@
  
      // Unsupported features - set to zeros generally
  
@@ -19535,7 +19561,7 @@ index 359f8a2b..ffe4d010 100644
  }
  
  #if MVK_MACOS
-@@ -3288,6 +3830,19 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -3288,6 +3839,19 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  
  #endif	//MVK_MACOS
  
@@ -19555,7 +19581,7 @@ index 359f8a2b..ffe4d010 100644
  // Since this is a uint8_t array, use Big-Endian byte ordering,
  // so a hex dump of the array is human readable in its parts.
  void MVKPhysicalDevice::initPipelineCacheUUID() {
-@@ -3299,8 +3854,14 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -3299,8 +3863,14 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  
  	// First 4 bytes contains MoltenVK revision.
  	// This is captured either as the MoltenVK Git revision, or if that's not available, as the MoltenVK version.
@@ -19570,7 +19596,7 @@ index 359f8a2b..ffe4d010 100644
  	*(uint32_t*)&_properties.pipelineCacheUUID[uuidComponentOffset] = NSSwapHostIntToBig(mvkRev);
  	uuidComponentOffset += sizeof(mvkRev);
  
-@@ -3313,8 +3874,19 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -3313,8 +3883,19 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  	// might affect the contents of the pipeline cache (mostly MSL content).
  	uint32_t mtlFeatures = 0;
  	mtlFeatures |= _isUsingMetalArgumentBuffers << 0;
@@ -19590,7 +19616,7 @@ index 359f8a2b..ffe4d010 100644
  }
  
  // Combine OS major (8 bits), OS minor (8 bits), Mac GPU family (8 bits), and
-@@ -3468,9 +4040,17 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -3468,9 +4049,17 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  #endif
  }
  
@@ -19609,7 +19635,7 @@ index 359f8a2b..ffe4d010 100644
  	} else {
  		// There's actually no way to query the total physical VRAM on the device in Metal.
  		// Just default to using the recommended max working set size (i.e. the budget).
-@@ -3481,10 +4061,103 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -3481,10 +4070,103 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  // If possible, retrieve from the MTLDevice, otherwise from available memory size, or a fixed conservative estimate.
  uint64_t MVKPhysicalDevice::getRecommendedMaxWorkingSetSize() {
  	if ( [_mtlDevice respondsToSelector: @selector(recommendedMaxWorkingSetSize)]) {
@@ -19715,7 +19741,7 @@ index 359f8a2b..ffe4d010 100644
  }
  
  // If possible, retrieve from the MTLDevice, otherwise use the current memory used by this process.
-@@ -3545,6 +4218,22 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -3545,6 +4227,22 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  	}
  }
  
@@ -19738,7 +19764,7 @@ index 359f8a2b..ffe4d010 100644
  void MVKPhysicalDevice::initExtensions() {
  	MVKExtensionList* pWritableExtns = (MVKExtensionList*)&_supportedExtensions;
  	pWritableExtns->disableAllButEnabledDeviceExtensions();
-@@ -3555,6 +4244,21 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -3555,6 +4253,21 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  	if (!_metalFeatures.maximalReconvergence) {
  		pWritableExtns->vk_KHR_shader_maximal_reconvergence.enabled = false;
  	}
@@ -19760,7 +19786,7 @@ index 359f8a2b..ffe4d010 100644
  	if (!_metalFeatures.quadControlFlow || !_metalFeatures.quadPermute) {
  		pWritableExtns->vk_KHR_shader_quad_control.enabled = false;
  	}
-@@ -3582,6 +4286,12 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -3582,6 +4295,13 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  		pWritableExtns->vk_EXT_shader_subgroup_ballot.enabled = false;
  		pWritableExtns->vk_EXT_shader_subgroup_vote.enabled = false;
  	}
@@ -19769,11 +19795,12 @@ index 359f8a2b..ffe4d010 100644
 +		pWritableExtns->vk_KHR_shader_bfloat16.enabled = false;
 +		pWritableExtns->vk_EXT_shader_float8.enabled = false;
 +		pWritableExtns->vk_EXT_cooperative_matrix_maintenance1.enabled = false;
++		pWritableExtns->vk_EXT_shader_ocp_microscaling_types.enabled = false;
 +	}
  	if (!_metalFeatures.shaderBarycentricCoordinates) {
  		pWritableExtns->vk_KHR_fragment_shader_barycentric.enabled = false;
  		pWritableExtns->vk_NV_fragment_shader_barycentric.enabled = false;
-@@ -3592,15 +4302,30 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -3592,15 +4312,30 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  	if (!_metalFeatures.placementHeaps) {
  		pWritableExtns->vk_EXT_image_2d_view_of_3d.enabled = false;
  	}
@@ -19805,7 +19832,7 @@ index 359f8a2b..ffe4d010 100644
  
  	if (!_gpuCapabilities.isAppleGPU) {
  		pWritableExtns->vk_AMD_shader_image_load_store_lod.enabled = false;
-@@ -3763,6 +4488,67 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -3763,6 +4498,67 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  	[nsUUID release];																		// temp release
  }
  
@@ -19873,7 +19900,7 @@ index 359f8a2b..ffe4d010 100644
  MVKPhysicalDevice::~MVKPhysicalDevice() {
  	mvkDestroyContainerContents(_queueFamilies);
  	[_timestampMTLCounterSet release];
-@@ -3867,6 +4653,12 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -3867,6 +4663,12 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  	return isSupported ? pMVKPA->functionPointer : nullptr;
  }
  
@@ -19886,7 +19913,7 @@ index 359f8a2b..ffe4d010 100644
  MVKQueue* MVKDevice::getQueue(uint32_t queueFamilyIndex, uint32_t queueIndex) {
  	return _queuesByQueueFamilyIndex[queueFamilyIndex][queueIndex];
  }
-@@ -3895,7 +4687,45 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -3895,7 +4697,45 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  	return rslt;
  }
  
@@ -19932,7 +19959,7 @@ index 359f8a2b..ffe4d010 100644
  	lock_guard<mutex> lock(_sem4Lock);
  
  	setConfigurationResult(VK_ERROR_DEVICE_LOST);
-@@ -3921,11 +4751,53 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -3921,11 +4761,53 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  	//   "If the descriptor set layout satisfies the VkPhysicalDeviceMaintenance3Properties::maxPerSetDescriptors
  	//   limit, this command is guaranteed to return VK_TRUE in VkDescriptorSetLayout::supported...
  	//   "This command does not consider other limits such as maxPerStageDescriptor*..."
@@ -19989,7 +20016,7 @@ index 359f8a2b..ffe4d010 100644
  
  	// Check whether the layout has a variable-count descriptor, and if so, whether we can support it.
  	for (auto* next = (VkBaseOutStructure*)pSupport->pNext; next; next = next->pNext) {
-@@ -4034,6 +4906,9 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -4034,6 +4916,9 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  		case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC:
  			maxVarDescCount = mtlFeats.maxPerStageBufferCount - mtlBuffCnt;
  			break;
@@ -19999,7 +20026,7 @@ index 359f8a2b..ffe4d010 100644
  		case VK_DESCRIPTOR_TYPE_INLINE_UNIFORM_BLOCK:
  			maxVarDescCount = (uint32_t)min<VkDeviceSize>(mtlFeats.maxMTLBufferSize, numeric_limits<uint32_t>::max());
  			break;
-@@ -4045,7 +4920,7 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -4045,7 +4930,7 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  		case VK_DESCRIPTOR_TYPE_STORAGE_IMAGE:
  		case VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER:
  				maxVarDescCount = min(mtlFeats.maxPerStageTextureCount - mtlTexCnt,
@@ -20008,7 +20035,7 @@ index 359f8a2b..ffe4d010 100644
  			break;
  		case VK_DESCRIPTOR_TYPE_SAMPLER:
  				maxVarDescCount = mtlFeats.maxPerStageSamplerCount - mtlSampCnt;
-@@ -4133,6 +5008,11 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -4133,6 +5018,11 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  			case VK_TIME_DOMAIN_CLOCK_MONOTONIC_RAW_EXT:
  				pTimestamps[tsIdx] = cpuStart;
  				break;
@@ -20020,7 +20047,7 @@ index 359f8a2b..ffe4d010 100644
  			default:
  				continue;
  		}
-@@ -4185,12 +5065,17 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -4185,12 +5075,17 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  
  MVKBuffer* MVKDevice::createBuffer(const VkBufferCreateInfo* pCreateInfo,
  								   const VkAllocationCallbacks* pAllocator) {
@@ -20039,7 +20066,7 @@ index 359f8a2b..ffe4d010 100644
  	removeBuffer(mvkBuff);
  	mvkBuff->destroy();
  }
-@@ -4221,12 +5106,17 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -4221,12 +5116,17 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
      MVKImage* mvkImg = (swapchainInfo)
          ? new MVKPeerSwapchainImage(this, pCreateInfo, (MVKSwapchain*)swapchainInfo->swapchain, uint32_t(-1))
          : new MVKImage(this, pCreateInfo);
@@ -20057,7 +20084,7 @@ index 359f8a2b..ffe4d010 100644
  	removeImage(mvkImg);
  	mvkImg->destroy();
  }
-@@ -4355,8 +5245,15 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -4355,8 +5255,15 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  				return new MVKOcclusionQueryPool(this, pCreateInfo);
  			case VK_QUERY_TYPE_TIMESTAMP:
  				return new MVKTimestampQueryPool(this, pCreateInfo);
@@ -20073,7 +20100,7 @@ index 359f8a2b..ffe4d010 100644
  			default:
  				return new MVKUnsupportedQueryPool(this, pCreateInfo);
  		}
-@@ -4398,6 +5295,45 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -4398,6 +5305,45 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  	if (mvkPLL) { mvkPLL->destroy(); }
  }
  
@@ -20119,7 +20146,7 @@ index 359f8a2b..ffe4d010 100644
  template<typename PipelineType, typename PipelineInfoType>
  VkResult MVKDevice::createPipelines(VkPipelineCache pipelineCache,
                                      uint32_t count,
-@@ -4428,6 +5364,14 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -4428,6 +5374,14 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  				parentPL = vkParentPL ? (MVKPipeline*)vkParentPL : VK_NULL_HANDLE;
  			}
  
@@ -20134,7 +20161,7 @@ index 359f8a2b..ffe4d010 100644
  			// Create the pipeline and if creation was successful, insert the new pipeline in the return array.
  			MVKPipeline* mvkPL = new PipelineType(this, mvkPLC, parentPL, pCreateInfo);
  			VkResult plRslt = mvkPL->getConfigurationResult();
-@@ -4464,6 +5408,12 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -4464,6 +5418,12 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
                                                                                                const VkAllocationCallbacks* pAllocator,
                                                                                                VkPipeline* pPipelines);
  
@@ -20147,7 +20174,7 @@ index 359f8a2b..ffe4d010 100644
  void MVKDevice::destroyPipeline(MVKPipeline* mvkPL,
                                  const VkAllocationCallbacks* pAllocator) {
  	if (mvkPL) { mvkPL->destroy(); }
-@@ -4567,16 +5517,86 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -4567,16 +5527,86 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  
  MVKDeviceMemory* MVKDevice::allocateMemory(const VkMemoryAllocateInfo* pAllocateInfo,
  										   const VkAllocationCallbacks* pAllocator) {
@@ -20236,7 +20263,7 @@ index 359f8a2b..ffe4d010 100644
  VkResult MVKDevice::createPrivateDataSlot(const VkPrivateDataSlotCreateInfoEXT* pCreateInfo,
  										  const VkAllocationCallbacks* pAllocator,
  										  VkPrivateDataSlot* pPrivateDataSlot) {
-@@ -4629,6 +5649,8 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -4629,6 +5659,8 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  	_resources.push_back(mvkBuff);
  	if (mvkIsAnyFlagEnabled(mvkBuff->getUsage(), VK_BUFFER_USAGE_2_SHADER_DEVICE_ADDRESS_BIT)) {
  		_gpuAddressableBuffers.push_back(mvkBuff);
@@ -20245,7 +20272,7 @@ index 359f8a2b..ffe4d010 100644
  	}
  	return mvkBuff;
  }
-@@ -4640,14 +5662,512 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -4640,14 +5672,512 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  	mvkRemoveFirstOccurance(_resources, mvkBuff);
  	if (mvkIsAnyFlagEnabled(mvkBuff->getUsage(), VK_BUFFER_USAGE_2_SHADER_DEVICE_ADDRESS_BIT)) {
  		mvkRemoveFirstOccurance(_gpuAddressableBuffers, mvkBuff);
@@ -20256,15 +20283,15 @@ index 359f8a2b..ffe4d010 100644
  
 -void MVKDevice::encodeGPUAddressableBuffers(MVKUseResourceHelper& resources, MVKResourceUsageStages stage) {
 +void MVKDevice::invalidateGPUAddressableBufferIndex() {
- 	lock_guard<mutex> lock(_rezLock);
--	for (auto& buff : _gpuAddressableBuffers) {
--		resources.add(buff->getMTLBuffer(), stage, true);
++	lock_guard<mutex> lock(_rezLock);
 +	_gpuAddressableBufferIndexDirty = true;
 +	_gpuAddressableBufferGeneration++;
 +}
 +
 +void MVKDevice::updateGPUAddressableBufferIndex(MVKBuffer* mvkBuff) {
-+	lock_guard<mutex> lock(_rezLock);
+ 	lock_guard<mutex> lock(_rezLock);
+-	for (auto& buff : _gpuAddressableBuffers) {
+-		resources.add(buff->getMTLBuffer(), stage, true);
 +	updateGPUAddressableBufferIndexLocked(mvkBuff);
 +}
 +
@@ -20761,7 +20788,7 @@ index 359f8a2b..ffe4d010 100644
  	}
  }
  
-@@ -4696,6 +6216,8 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -4696,6 +6226,8 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  								   MVKCommandUse cmdUse) {
  	if (!mvkIsAnyFlagEnabled(barrier.dstStageMask, VK_PIPELINE_STAGE_HOST_BIT) ||
  		!mvkIsAnyFlagEnabled(barrier.dstAccessMask, VK_ACCESS_HOST_READ_BIT) ) { return; }
@@ -20770,7 +20797,7 @@ index 359f8a2b..ffe4d010 100644
  	lock_guard<mutex> lock(_rezLock);
  	for (auto& rez : _resources) {
  		rez->applyMemoryBarrier(barrier, cmdEncoder, cmdUse);
-@@ -4841,6 +6363,7 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -4841,6 +6373,7 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  		}
  		if (mvkBlitEnc.mtlBlitEncoder) { [mvkBlitEnc.mtlBlitEncoder endEncoding]; }
  		if (mvkBlitEnc.mtlCmdBuffer) {
@@ -20778,7 +20805,7 @@ index 359f8a2b..ffe4d010 100644
  			[mvkBlitEnc.mtlCmdBuffer commit];
  			[mvkBlitEnc.mtlCmdBuffer waitUntilCompleted];
  		}
-@@ -4869,14 +6392,11 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -4869,14 +6402,11 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  	if ( !viewMask ) { return 0; }
  	assert(passIdx < getMultiviewMetalPassCount(viewMask));
  	uint32_t mask = viewMask;
@@ -20797,7 +20824,7 @@ index 359f8a2b..ffe4d010 100644
  	} else {
  		for (uint32_t i = 0; i <= passIdx; ++i) {
  			mask = mvkGetNextViewMaskGroup(mask, &startView, nullptr);
-@@ -4906,6 +6426,8 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -4906,6 +6436,8 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  	return ((_physicalDevice->_metalFeatures.maxPerStageBufferCount - 1) - binding);
  }
  
@@ -20806,7 +20833,7 @@ index 359f8a2b..ffe4d010 100644
  VkDeviceSize MVKDevice::getVkFormatTexelBufferAlignment(VkFormat format, MVKBaseObject* mvkObj) {
  	VkDeviceSize deviceAlignment = 0;
  	id<MTLDevice> mtlDev = _physicalDevice->_mtlDevice;
-@@ -4917,11 +6439,58 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -4917,11 +6449,58 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  		// typically have stricter alignment requirements due to it being a 2-component format.
  		mtlPixFmt = mvkPixFmts->getChromaSubsamplingPlaneMTLPixelFormat(format, 1);
  	}
@@ -20866,7 +20893,7 @@ index 359f8a2b..ffe4d010 100644
  MVKVisibilityBuffer MVKDevice::getVisibilityBuffer() {
  	std::lock_guard<std::mutex> guard(_vizLock);
  	if (_visibilityBuffers.empty())
-@@ -4967,6 +6536,293 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -4967,6 +6546,293 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  	return _dummyBlitMTLBuffer;
  }
  
@@ -21160,7 +21187,7 @@ index 359f8a2b..ffe4d010 100644
  MTLCompileOptions* MVKDevice::getMTLCompileOptions(uint32_t fpFastMathFlags,
  												   bool preserveInvariance) {
  	MTLCompileOptions* mtlCompOpt = [MTLCompileOptions new];
-@@ -4988,15 +6844,19 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -4988,15 +6854,19 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  	// TODO: Some MSL functions have different behavour than Vulkan and could probably been overwritten
  	// during shader compilation. For example, MSL fract() doesn't handle Inf->NaN like Vulkan.
  	if ([mtlCompOpt respondsToSelector: @selector(mathMode)]) {
@@ -21189,7 +21216,7 @@ index 359f8a2b..ffe4d010 100644
  		}
  		mtlCompOpt.mathMode = mtlMathMode;
  		mtlCompOpt.mathFloatingPointFunctions = mtlFPFuncs;
-@@ -5006,24 +6866,63 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -5006,24 +6876,63 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  		mtlCompOpt.fastMathEnabled = mvkAreAllFlagsEnabled(fpFastMathFlags, mvk::kSPIRVFPFastMathModesSupported);
  	}
  
@@ -21264,7 +21291,7 @@ index 359f8a2b..ffe4d010 100644
  }
  
  void MVKDevice::startAutoGPUCapture(MVKConfigAutoGPUCaptureScope autoGPUCaptureScope, id mtlCaptureObject) {
-@@ -5252,10 +7151,697 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -5252,10 +7161,697 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  		}
  	}
  
@@ -21962,7 +21989,7 @@ index 359f8a2b..ffe4d010 100644
  // Perf stats that last the duration of the app process.
  static MVKPerformanceStatistics _processPerformanceStats = {};
  
-@@ -5267,7 +7853,11 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -5267,7 +7863,11 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  void MVKDevice::initConfiguration() {
  	bool needsLiveTrackingForCopy = _physicalDevice->_isUsingMetalArgumentBuffers && _physicalDevice->_metalFeatures.needsArgumentBufferEncoders;
  	bool needsLiveTrackingForEncode = !hasResidencySet() && (getMVKConfig().liveCheckAllResources || _enabledDescriptorIndexingFeatures.descriptorBindingPartiallyBound);
@@ -21975,7 +22002,7 @@ index 359f8a2b..ffe4d010 100644
  }
  
  void MVKDevice::initPhysicalDevice(MVKPhysicalDevice* physicalDevice, const VkDeviceCreateInfo* pCreateInfo) {
-@@ -5575,7 +8165,62 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -5575,7 +8175,62 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  	}
  }
  
@@ -22038,7 +22065,7 @@ index 359f8a2b..ffe4d010 100644
  	if (_isPerformanceTracking) {
  		auto perfLogStyle = getMVKConfig().activityPerformanceLoggingStyle;
  		if (perfLogStyle == MVK_CONFIG_ACTIVITY_PERFORMANCE_LOGGING_STYLE_DEVICE_LIFETIME) {
-@@ -5591,16 +8236,40 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
+@@ -5591,16 +8246,40 @@ static uint32_t mvkGetEntryProperty(io_registry_entry_t entry, CFStringRef prope
  	for (auto& queues : _queuesByQueueFamilyIndex) {
  		mvkDestroyContainerContents(queues);
  	}
@@ -22080,10 +22107,10 @@ index 359f8a2b..ffe4d010 100644
  	stopAutoGPUCapture(MVK_CONFIG_AUTO_GPU_CAPTURE_SCOPE_DEVICE);
  
 diff --git a/MoltenVK/MoltenVK/GPUObjects/MVKDeviceFeatureStructs.def b/MoltenVK/MoltenVK/GPUObjects/MVKDeviceFeatureStructs.def
-index 9342deb9..9e72048a 100644
+index 9342deb9..fb231b48 100644
 --- a/MoltenVK/MoltenVK/GPUObjects/MVKDeviceFeatureStructs.def
 +++ b/MoltenVK/MoltenVK/GPUObjects/MVKDeviceFeatureStructs.def
-@@ -80,17 +80,29 @@ MVK_DEVICE_FEATURE(VariablePointer,                       VARIABLE_POINTER,
+@@ -80,17 +80,30 @@ MVK_DEVICE_FEATURE(VariablePointer,                       VARIABLE_POINTER,
  MVK_DEVICE_FEATURE(VertexAttributeDivisor,                VERTEX_ATTRIBUTE_DIVISOR,                    2)
  MVK_DEVICE_FEATURE(VulkanMemoryModel,                     VULKAN_MEMORY_MODEL,                         3)
  MVK_DEVICE_FEATURE(ZeroInitializeWorkgroupMemory,         ZERO_INITIALIZE_WORKGROUP_MEMORY,            1)
@@ -22108,12 +22135,13 @@ index 9342deb9..9e72048a 100644
  MVK_DEVICE_FEATURE_EXTN(Robustness2,                      ROBUSTNESS_2,                         KHR,   3)
 +MVK_DEVICE_FEATURE_EXTN(ShaderBfloat16,                   SHADER_BFLOAT16,                      KHR,   3)
 +MVK_DEVICE_FEATURE_EXTN(ShaderFloat8,                     SHADER_FLOAT8,                        EXT,   2)
++MVK_DEVICE_FEATURE_EXTN(ShaderOCPMicroscalingTypes,       SHADER_OCP_MICROSCALING_TYPES,        EXT,   4)
  MVK_DEVICE_FEATURE_EXTN(ShaderFma,                        SHADER_FMA,                           KHR,   3)
 +MVK_DEVICE_FEATURE_EXTN(ShaderImageAtomicInt64,           SHADER_IMAGE_ATOMIC_INT64,            EXT,   2)
  MVK_DEVICE_FEATURE_EXTN(ShaderMaximalReconvergence,       SHADER_MAXIMAL_RECONVERGENCE,         KHR,   1)
  MVK_DEVICE_FEATURE_EXTN(ShaderQuadControl,                SHADER_QUAD_CONTROL,                  KHR,   1)
  MVK_DEVICE_FEATURE_EXTN(ShaderRelaxedExtendedInstruction, SHADER_RELAXED_EXTENDED_INSTRUCTION,  KHR,   1)
-@@ -99,15 +111,20 @@ MVK_DEVICE_FEATURE_EXTN(SwapchainMaintenance1,            SWAPCHAIN_MAINTENANCE_
+@@ -99,15 +112,20 @@ MVK_DEVICE_FEATURE_EXTN(SwapchainMaintenance1,            SWAPCHAIN_MAINTENANCE_
  MVK_DEVICE_FEATURE_EXTN(4444Formats,                      4444_FORMATS,                         EXT,   2)
  MVK_DEVICE_FEATURE_EXTN(DepthClipControl,                 DEPTH_CLIP_CONTROL,                   EXT,   1)
  MVK_DEVICE_FEATURE_EXTN(DepthClipEnable,                  DEPTH_CLIP_ENABLE,                    EXT,   1)
@@ -34359,7 +34387,7 @@ index 57cf306c..2d3bc5aa 100644
       * Retrieves the MVKDispatchableVulkanAPIObject instance referenced by the dispatchable Vulkan handle.
  	 *
 diff --git a/MoltenVK/MoltenVK/Layers/MVKExtensions.def b/MoltenVK/MoltenVK/Layers/MVKExtensions.def
-index bb0935b1..0024e4db 100644
+index bb0935b1..b80a0edc 100644
 --- a/MoltenVK/MoltenVK/Layers/MVKExtensions.def
 +++ b/MoltenVK/MoltenVK/Layers/MVKExtensions.def
 @@ -43,9 +43,12 @@
@@ -34450,16 +34478,17 @@ index bb0935b1..0024e4db 100644
  MVK_EXTENSION(EXT_primitive_topology_list_restart,      EXT_PRIMITIVE_TOPOLOGY_LIST_RESTART,      DEVICE,   10.11,  8.0,  1.0)
  MVK_EXTENSION(EXT_private_data,                         EXT_PRIVATE_DATA,                         DEVICE,   10.11,  8.0,  1.0)
  MVK_EXTENSION(EXT_provoking_vertex,                     EXT_PROVOKING_VERTEX,                     DEVICE,   10.11,  8.0,  1.0)
-@@ -178,6 +195,8 @@ MVK_EXTENSION(EXT_scalar_block_layout,                  EXT_SCALAR_BLOCK_LAYOUT,
+@@ -178,6 +195,9 @@ MVK_EXTENSION(EXT_scalar_block_layout,                  EXT_SCALAR_BLOCK_LAYOUT,
  MVK_EXTENSION(EXT_separate_stencil_usage,               EXT_SEPARATE_STENCIL_USAGE,               DEVICE,   10.11,  8.0,  1.0)
  MVK_EXTENSION(EXT_shader_atomic_float,                  EXT_SHADER_ATOMIC_FLOAT,                  DEVICE,   13.0,  16.0,  1.0)
  MVK_EXTENSION(EXT_shader_demote_to_helper_invocation,   EXT_SHADER_DEMOTE_TO_HELPER_INVOCATION,   DEVICE,   11.0,  14.0,  1.0)
 +MVK_EXTENSION(EXT_shader_float8,                        EXT_SHADER_FLOAT8,                        DEVICE,   14.0,  17.0,  1.0)
 +MVK_EXTENSION(EXT_shader_image_atomic_int64,             EXT_SHADER_IMAGE_ATOMIC_INT64,            DEVICE,   15.0,  18.0,  2.0)
++MVK_EXTENSION(EXT_shader_ocp_microscaling_types,         EXT_SHADER_OCP_MICROSCALING_TYPES,         DEVICE,   14.0,  17.0,  1.0)
  MVK_EXTENSION(EXT_shader_stencil_export,                EXT_SHADER_STENCIL_EXPORT,                DEVICE,   10.14, 12.0,  1.0)
  MVK_EXTENSION(EXT_shader_subgroup_ballot,               EXT_SHADER_SUBGROUP_BALLOT,               DEVICE,   10.14, 13.0,  1.0)
  MVK_EXTENSION(EXT_shader_subgroup_vote,                 EXT_SHADER_SUBGROUP_VOTE,                 DEVICE,   10.14, 13.0,  1.0)
-@@ -189,6 +208,7 @@ MVK_EXTENSION(EXT_swapchain_maintenance1,               EXT_SWAPCHAIN_MAINTENANC
+@@ -189,6 +209,7 @@ MVK_EXTENSION(EXT_swapchain_maintenance1,               EXT_SWAPCHAIN_MAINTENANC
  MVK_EXTENSION(EXT_texel_buffer_alignment,               EXT_TEXEL_BUFFER_ALIGNMENT,               DEVICE,   10.13, 11.0,  1.0)
  MVK_EXTENSION(EXT_texture_compression_astc_hdr,         EXT_TEXTURE_COMPRESSION_ASTC_HDR,         DEVICE,   11.0,  13.0,  1.0)
  MVK_EXTENSION(EXT_tooling_info,                         EXT_TOOLING_INFO,                         DEVICE,   10.11,  8.0,  1.0)
@@ -34467,7 +34496,7 @@ index bb0935b1..0024e4db 100644
  MVK_EXTENSION(EXT_vertex_attribute_divisor,             EXT_VERTEX_ATTRIBUTE_DIVISOR,             DEVICE,   10.11,  8.0,  1.0)
  MVK_EXTENSION(EXT_ycbcr_2plane_444_formats,             EXT_YCBCR_2PLANE_444_FORMATS,             DEVICE,   10.11,  8.0,  1.0)
  MVK_EXTENSION(AMD_draw_indirect_count,                  AMD_DRAW_INDIRECT_COUNT,                  DEVICE,   MVK_NA, MVK_NA, MVK_NA)
-@@ -202,6 +222,7 @@ MVK_EXTENSION(INTEL_shader_integer_functions2,          INTEL_SHADER_INTEGER_FUN
+@@ -202,6 +223,7 @@ MVK_EXTENSION(INTEL_shader_integer_functions2,          INTEL_SHADER_INTEGER_FUN
  MVK_EXTENSION(MVK_ios_surface,                          MVK_IOS_SURFACE,                          INSTANCE, MVK_NA, 8.0, MVK_NA)
  MVK_EXTENSION(MVK_macos_surface,                        MVK_MACOS_SURFACE,                        INSTANCE, 10.11, MVK_NA, MVK_NA)
  MVK_EXTENSION(MVK_moltenvk,                             MVK_MOLTENVK,                             INSTANCE, 10.11,  8.0,  1.0)
