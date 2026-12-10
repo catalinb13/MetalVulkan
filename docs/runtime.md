@@ -259,9 +259,9 @@ its memory then reaches the image when the memory is flushed, as for any optimal
 ### Cooperative matrices
 
 On Apple7 GPUs and later, with macOS 14 or later, MoltenVK offers `VK_KHR_cooperative_matrix`,
-`VK_KHR_shader_bfloat16` and `VK_EXT_shader_float8` for native Vulkan programs (machine learning runtimes such as ncnn
-and llama.cpp's Vulkan backend). A cooperative matrix becomes a Metal `simdgroup_matrix`: 8x8x8, in subgroup scope, in
-compute shaders only. The types it reports are FP16 x FP16 + FP16, FP16 x FP16 + FP32, FP32 x FP32 + FP32,
+`VK_KHR_shader_bfloat16`, `VK_EXT_shader_float8` and `VK_EXT_cooperative_matrix_maintenance1` for native Vulkan
+programs (machine learning runtimes such as ncnn and llama.cpp's Vulkan backend, and upscalers). A cooperative matrix
+becomes a Metal `simdgroup_matrix`: 8x8x8, in subgroup scope, in compute shaders only. The types it reports are FP16 x FP16 + FP16, FP16 x FP16 + FP32, FP32 x FP32 + FP32,
 BF16 x BF16 + BF16 and BF16 x BF16 + FP32, and for FP8 (E4M3 and E5M2) any pair of FP8 types + FP16 or FP32, and
 E4M3 x E4M3 + E4M3 and E5M2 x E5M2 + E5M2. Matrix sizes may be specialization constants. Direct3D games don't use them.
 
@@ -269,6 +269,14 @@ Metal has no 8-bit floating-point type, so an FP8 value is its bits, and shaders
 rounding to nearest even (and saturating where the conversion is decorated to). An FP8 matrix holds its values as
 halfs, which represent every E4M3 and E5M2 value exactly: it multiplies at FP16 speed, not faster, and an FP8
 accumulator adds in FP32, then rounds.
+
+`VK_EXT_cooperative_matrix_maintenance1` has all five of its features. Metal's SIMD-group matrices have no
+reductions, transposes or per-component operations, so shaders move each invocation's two components between the
+invocations of the SIMD-group: a row reduction takes 2 shuffles, a column reduction 6, a whole-matrix reduction 5,
+and a transpose 4. Converting between uses without a transpose costs nothing. 2x2 reductions, which make 4x4 matrices,
+are not supported, since the matrices are 8x8 only. `vkGetPhysicalDeviceCooperativeMatrixProperties2EXT` reports
+the same types for subgroup scope at the SIMD-group width (32) or a varying subgroup size, and none for saturating
+accumulation, which applies only to integer types.
 
 ## CPU paths on Apple Silicon
 
