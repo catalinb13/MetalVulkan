@@ -12,19 +12,11 @@
   <a href="https://github.com/metalsharp/MetalVulkan/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/metalsharp/MetalVulkan/build.yml?branch=main&style=for-the-badge&label=Build" alt="Build"></a>
 </p>
 
-<pre>Vulkan programs                    ┐
-Direct3D 12        → VKD3D-Proton  ├→ MetalVulkan's Vulkan 1.4 (MoltenVK) → Metal
-Direct3D 11 to 3   → DXVK          ┘</pre>
-
 </div>
 
 ___
 
-**Vulkan.** At its core is MetalSharp's MoltenVK, a Vulkan 1.4 driver for Metal with 220 extensions: ray tracing
-pipelines, ray queries and acceleration structures; mesh shaders; transform feedback; dynamic rendering, extended
-dynamic state 3 and pipeline libraries; descriptor indexing, push descriptors and timeline semaphores; host image
-copy, fragment shader interlock and barycentrics; present timing and waits; and Metal interop (`VK_EXT_metal_objects`,
-`VK_EXT_external_memory_metal`). It loads like any Vulkan driver: native macOS programs through the Vulkan loader, and
+**Vulkan.** At its core is MetalSharp's MoltenVK, a Vulkan 1.4 driver for Metal with 220 extensions: It loads like any Vulkan driver: native macOS programs through the Vulkan loader, and
 Windows programs through Wine's `winevulkan`. SPIR-V shaders go to Metal through SPIRV-Cross, and Direct3D 12's DXIL
 and DXBC ones straight through Apple's Metal Shader Converter. MetalFX does upscaling and frame generation, and
 Metal 4 is used where the system has it.
@@ -43,8 +35,8 @@ Measured on an Apple M6 (macOS 27.2):
 
 | | |
 | --- | --- |
-| Vulkan | **1.4**, 193 device and instance extensions, a portability driver |
-| Shader Model | **6.8** |
+| Vulkan | **1.4**, 220 device and instance extensions, a portability driver |
+| Shader Model | **6.9** |
 | Feature levels | **12_1** by default; **12_2** with `MVK_CONFIG_ENABLE_EXPERIMENTAL_RAY_TRACING=1` |
 | Ray tracing | DXR **1.1** with that setting |
 | Variable-rate shading | Tier 2 (16-pixel tiles) |
